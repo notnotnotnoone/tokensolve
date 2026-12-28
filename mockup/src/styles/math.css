@@ -1,0 +1,580 @@
+/* What the math harness adds to TokenShare's styles */
+
+@layer components {
+  .app {
+    grid-template-rows: 48px auto auto;
+  }
+
+  /* Hunts: each one is its own board */
+  .hunts {
+    display: flex;
+    gap: 6px;
+    padding: 0 12px 10px;
+    overflow-x: auto;
+  }
+
+  .hunts button {
+    position: relative;
+    display: grid;
+    flex: 0 1 250px;
+    min-width: 150px;
+    padding: 9px 14px 10px;
+    border-radius: 14px;
+    color: var(--mu);
+    text-align: left;
+    transition: background-color 0.15s;
+  }
+
+  .hunts button:hover {
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+  }
+
+  .hunts button[aria-current="true"] {
+    background: var(--card);
+    box-shadow: inset 0 1px 0 var(--hi);
+    color: var(--fg);
+  }
+
+  .hunts button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .hunts strong,
+  .hunts span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hunts strong {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .hunts strong:has(~ em) {
+    padding-right: 68px;
+  }
+
+  .hunts span {
+    color: var(--mu);
+    font-size: 12px;
+  }
+
+  .hunts em {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--fg);
+    color: var(--bg);
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  .hunts .new {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--fg);
+    font-weight: 550;
+  }
+
+  .hunt-board.board {
+    min-height: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(214px, auto);
+    grid-template-areas:
+      "props props live"
+      "hist hist needs";
+  }
+
+  .proposals {
+    grid-area: props;
+    --bricks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0h11v3H0zM0 4h5v3H0zM6 4h6v3H6z'/%3E%3C/svg%3E");
+  }
+
+  .live {
+    min-height: 560px;
+  }
+
+  .needs {
+    grid-area: needs;
+  }
+
+  .history {
+    grid-area: hist;
+  }
+
+  /* Proposal cards */
+  .cards {
+    display: grid;
+    flex: 1;
+    gap: 8px;
+    margin: 14px -6px 0;
+    grid-template-columns: repeat(auto-fill, minmax(214px, 1fr));
+  }
+
+  .proposal {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 12px 13px;
+    border-radius: 14px;
+    background: var(--up);
+    text-align: left;
+    transition: box-shadow 0.15s;
+  }
+
+  button.proposal:hover {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 24%, transparent);
+  }
+
+  .proposal[aria-pressed="true"],
+  .proposal[aria-pressed="true"]:hover {
+    box-shadow: inset 0 0 0 2px var(--fg);
+  }
+
+  .proposal-top,
+  .proposal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .proposal strong {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .tick {
+    display: grid;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    place-items: center;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 40%, transparent);
+    color: transparent;
+  }
+
+  [aria-pressed="true"] .tick {
+    background: var(--fg);
+    color: var(--bg);
+  }
+
+  .proposal-ask {
+    min-height: 2.7em;
+    margin-top: 3px;
+    text-wrap: pretty;
+  }
+
+  .proposal-odds {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 12px;
+    font-size: 12px;
+    text-align: right;
+  }
+
+  .proposal-odds .num {
+    font-size: 38px;
+    line-height: 0.92;
+  }
+
+  .proposal-odds .num small {
+    font-size: 0.55em;
+  }
+
+  .graph {
+    position: relative;
+    display: block;
+    height: 84px;
+    margin-top: 10px;
+    border-bottom: 1.5px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  }
+
+  .graph svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .graph polygon {
+    fill: color-mix(in srgb, var(--you) 30%, transparent);
+  }
+
+  .graph polyline {
+    fill: none;
+    stroke: var(--you-2);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .graph b,
+  .brick-key.key {
+    background: var(--mu);
+    -webkit-mask: var(--bricks);
+    mask: var(--bricks);
+  }
+
+  .graph b {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--wall);
+    opacity: 0.6;
+  }
+
+  .graph .at {
+    position: absolute;
+    bottom: 0;
+    left: var(--x);
+    width: 1.5px;
+    height: calc(100% - var(--wall));
+    margin-left: -0.75px;
+    background: color-mix(in srgb, var(--fg) 40%, transparent);
+  }
+
+  .graph .dot {
+    position: absolute;
+    bottom: var(--y);
+    left: var(--x);
+    width: 10px;
+    height: 10px;
+    margin: 0 0 -5px -5px;
+    border-radius: 50%;
+    background: var(--fg);
+    box-shadow: 0 0 0 2px var(--up);
+  }
+
+  .graph-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 3px;
+    font-size: 11px;
+  }
+
+  .line-key.key {
+    height: 3px;
+    background: var(--you-2);
+  }
+
+  .band-key.key {
+    background: color-mix(in srgb, var(--you) 40%, transparent);
+  }
+
+  .proposal-foot {
+    margin-top: 9px;
+    font-size: 12px;
+    font-weight: 550;
+  }
+
+  .proposal-foot .muted {
+    font-weight: 400;
+  }
+
+  .spend {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 14px;
+  }
+
+  .percent.solo {
+    grid-template-columns: 1fr;
+    margin-top: 4px;
+  }
+
+  .btn.launch {
+    flex: none;
+    min-width: 164px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .ghost-card {
+    gap: 9px;
+    min-height: 168px;
+    animation: breathe 1.8s ease-in-out calc(var(--i) * 0.16s) infinite;
+  }
+
+  .ghost-card i {
+    width: var(--w);
+    height: 12px;
+    border-radius: 6px;
+    background: var(--dim);
+  }
+
+  .ghost-card i:nth-child(2) {
+    width: 88%;
+  }
+
+  .ghost-card i:last-child {
+    width: 100%;
+    height: 20px;
+    margin-top: auto;
+  }
+
+  @keyframes breathe {
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  /* Paper sweep */
+  .papers {
+    display: grid;
+    gap: 4px;
+    margin-top: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(19px, 1fr));
+  }
+
+  .paper {
+    aspect-ratio: 1;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1.5px var(--dim);
+  }
+
+  .paper.read {
+    background: var(--dim);
+  }
+
+  .paper.now {
+    background: var(--fg);
+    animation: breathe 1.2s ease-in-out calc(var(--i) * 0.12s) infinite;
+  }
+
+  .paper.hit {
+    background: linear-gradient(150deg, var(--a) 40%, var(--b));
+    box-shadow: none;
+  }
+
+  .paper.hit.out {
+    background: none;
+    box-shadow: inset 0 0 0 2.5px var(--a);
+  }
+
+  .paper.hit[aria-pressed="true"] {
+    outline: 2px solid var(--fg);
+    outline-offset: 1px;
+  }
+
+  .key.paper:not(.read, .now) {
+    background: none;
+  }
+
+  .key.paper.now {
+    animation: none;
+  }
+
+  .suspects {
+    display: grid;
+    gap: 2px;
+    margin: auto -8px -6px;
+    padding-top: 14px;
+  }
+
+  .suspect {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 108px 96px;
+    gap: 12px;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 12px;
+  }
+
+  .suspect.open {
+    background: var(--up);
+  }
+
+  .suspect .cover {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .suspect .paper {
+    flex: none;
+    width: 16px;
+  }
+
+  .suspect > .btn {
+    z-index: 2;
+    height: 30px;
+    padding: 0 8px;
+  }
+
+  .suspect.open > .btn {
+    background: var(--dim);
+  }
+
+  .suspect .now-tag {
+    justify-self: center;
+    margin: 0;
+  }
+
+  /* Live */
+  .live .of {
+    opacity: 0.5;
+  }
+
+  .live .who-select {
+    flex: none;
+    margin-top: 6px;
+  }
+
+  .pieces {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    height: 26px;
+    margin-top: 10px;
+  }
+
+  .pieces i {
+    flex: 1;
+    border-radius: 5px;
+    background: color-mix(in oklch, var(--ink) 15%, transparent);
+  }
+
+  .pieces i.done {
+    background: var(--ink);
+  }
+
+  .pieces i.now {
+    background: repeating-linear-gradient(135deg, var(--ink) 0 2px, color-mix(in oklch, var(--ink) 15%, transparent) 2px 6px);
+  }
+
+  .tried-title {
+    margin-top: 16px;
+    font-weight: 600;
+  }
+
+  .tried {
+    display: grid;
+    gap: 7px;
+    margin: 7px 0 14px;
+  }
+
+  .tried li {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 8px;
+    font-weight: 550;
+  }
+
+  .tried svg {
+    margin-top: 2px;
+  }
+
+  .tried small {
+    display: block;
+    font-size: 12px;
+    font-weight: 450;
+  }
+
+  .tried .dead {
+    color: color-mix(in oklch, var(--ink) 74%, var(--a));
+  }
+
+  .live .reset.still {
+    margin-top: auto;
+  }
+
+  /* Needs you: TokenShare's offer card, as a whole tile */
+  .tile.offer-tile {
+    background: linear-gradient(150deg, var(--a) 25%, var(--b));
+    color: var(--ink);
+  }
+
+  .offer-tile strong {
+    margin-top: 8px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+
+  .offer-tile .pieces {
+    height: 18px;
+    margin: 6px 0 8px;
+  }
+
+  .offer-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 10px;
+  }
+
+  .offer-actions .btn {
+    flex: 1;
+    height: 36px;
+    background: #ffffff59;
+    color: var(--ink);
+  }
+
+  .offer-actions .btn:hover {
+    background: #ffffff8c;
+  }
+
+  .offer-actions .btn.solid,
+  .offer-actions .btn.solid:hover {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .offer-tile :focus-visible {
+    outline-color: var(--ink);
+  }
+
+  .history .ledger-row {
+    grid-template-columns: 26px minmax(110px, 24%) 88px minmax(0, 1fr) auto;
+  }
+
+  .field.ask-field {
+    height: 84px;
+    padding: 10px 12px;
+    resize: none;
+  }
+
+  @media (max-width: 899px) {
+    .hunt-board.board {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: none;
+      grid-template-areas:
+        "props props"
+        "live needs"
+        "live hist";
+    }
+
+    .history .head h2 .muted,
+    .history .ledger-row > :nth-child(n + 4) {
+      display: none;
+    }
+
+    .history .ledger-row {
+      grid-template-columns: 26px minmax(0, 1fr) auto;
+    }
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease);
+}
