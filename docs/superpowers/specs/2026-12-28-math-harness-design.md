@@ -114,7 +114,7 @@ Each shift report has: what it's doing now, ideas tried and why they died, the p
 
 ### Counting tokens
 
-Tested and working for Claude ([findings](../../findings/2026-12-28-t3-link.md)). Each dive runs in its own folder, and the app adds up the session logs from that folder, helpers included. A budget counts new input, cache writes and output in full, and cache reads at a tenth.
+Tested and working for Claude ([findings](../../findings/2026-12-28-t3-link.md)). All dives share one T3 project, so the sidebar gets one entry. Every prompt carries its dive's tag, and the app adds up the session logs that hold that tag, helpers included. A budget counts new input, cache writes and output in full, and cache reads at a tenth.
 
 Codex isn't proven yet. If its logs can't be counted, Codex dives use budgets in hours. The app will never show a token count it can't back up.
 
