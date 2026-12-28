@@ -50,8 +50,9 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
     if (role === "referee") write("referee.json", pick(plan.referee ?? [{ agrees: true, why: "It says the same thing." }], nth(`${id} referee`)), join(divesDir, `${id}-referee`));
     if (role === "oracle") write("oracle.md", "Try induction.");
     if (role === "lead") {
-      const step = pick(plan.lead ?? [{ state: "done" }], nth(`${id} lead`));
-      write("Proof.lean", "import Statement\n");
+      const turn = nth(`${id} lead`);
+      const step = pick(plan.lead ?? [{ state: "done" }], turn);
+      write("Proof.lean", `import Statement\n-- turn ${turn + 1} ${step === "silent" ? step : step.state}\n`);
       if (step !== "silent") write(`shift-${shift}.json`, report(step));
     }
   }

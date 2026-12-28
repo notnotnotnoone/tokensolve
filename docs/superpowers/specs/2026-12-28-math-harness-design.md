@@ -61,7 +61,7 @@ When the Lead is stuck it can ask the Oracle once. If it gets stuck again, it st
 
 1. **A win needs two yeses.** Lean accepts the proof, and a Referee agrees that what was proved is what the problem asked.
 2. **The app runs Lean itself.** It never takes an agent's word for it. It also rejects proofs with gaps or added assumptions.
-3. **Nothing leaves your computer until you press send.** That covers proofs, pull requests and messages to a paper's authors.
+3. **Nobody else sees anything until you press send.** Proofs go to your own private GitHub repo to be checked, and nowhere else. That covers proofs, pull requests and messages to a paper's authors.
 4. **A partial step is always called a partial step.**
 5. **Only you can add budget.** The Commander can't extend a dive.
 
@@ -125,7 +125,7 @@ Codex isn't proven yet. If its logs can't be counted, Codex dives use budgets in
 | Board | Shows the state and sends your clicks. Holds no rules. |
 | Engine | Decides what happens next for each hunt and dive |
 | T3 link | The only part that runs `t3` commands |
-| Lean checker | Runs one check at a time from a queue |
+| Lean checker | Sends each check to your private GitHub repo, where GitHub Actions runs Lean |
 | Token meter | Adds up what each dive used |
 | Library | Saves hunts, dives, guesses and History |
 | Prompts | Plain text files, one per agent role |
@@ -146,10 +146,9 @@ Each dive gets its own folder with its proof, notes and reports. The Library is 
 | Lean runs out of memory or time | Tells the Lead that piece wasn't checked. It's never counted as accepted |
 | The agent is waiting for an answer | Shows it in Needs you |
 
-## Limits of this computer
+## Limits
 
-- **Memory is 16 GB**, and a Lean check can use about 7 GB. So checks run one at a time.
-- **Disk has 15 GB free**, and Lean with its math library needs about 10 GB. It would fit, but only just. You'll be asked before it's installed, and freeing some space first would be wise.
+- **Lean runs in the cloud**, so it uses none of this computer's memory or disk. A check takes about 5 minutes, and a private repo gets 2,000 free minutes a month, or roughly 400 checks.
 
 ## Approaches considered
 
