@@ -1,19 +1,36 @@
 // What the window and the engine say to each other.
-import type { Dive, Launch } from "../../backend/types.ts";
+import type { Hunt, StartHunt } from "../../backend/hunt.ts";
+import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
 
 export interface AppState {
+  hunts: Hunt[];
   dives: Dive[];
+  settings: { name: string; models: Record<AnyRole, string> };
   /** Why nothing can be launched, if something's missing. */
   problem: string | null;
   demo: boolean;
 }
+type One = { id: string };
 export type Commands = {
   state: undefined;
+  startHunt: StartHunt;
+  moreHunt: One;
+  stopHunt: One;
+  fundHunt: One & { tokens: number };
+  retryHunt: One;
+  closeHunt: One;
+  /** Turns cards or suspects into dives, each with the same budget. */
+  launchCards: One & { items: string[]; tokens: number };
   launch: Launch;
-  stop: { id: string };
-  fund: { id: string; tokens: number };
-  bury: { id: string };
-  retry: { id: string };
+  stop: One;
+  fund: One & { tokens: number };
+  bury: One;
+  retry: One;
+  writeUp: One;
+  /** Puts it on your GitHub, where anyone can see it. */
+  publish: One;
+  showFiles: One;
+  saveSettings: AppState["settings"];
   open: { url: string };
 };
 export type Reply = { ok: true; state: AppState; id?: string } | { ok: false; error: string };

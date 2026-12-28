@@ -19,6 +19,7 @@ You have about {{tokens}} tokens left, counting helpers. {{last}}
 When you've made real progress, or want a fresh start, end the shift by writing `shift-{{shift}}.json`, with nothing else in it:
 {
   "now": "one plain sentence about what you're doing",
+  "count": {"value": "3.4M", "what": "cases checked, none break the rule"},
   "ideas": [{"text": "every idea so far, in a few plain words", "dead": "why it failed, or null if it's still alive"}],
   "pieces": ["Dive.step_one", "every theorem in your plan, finished or not"],
   "question": "what you'd ask an expert, or null",
@@ -26,6 +27,8 @@ When you've made real progress, or want a fresh start, end the shift by writing 
   "why": "the reason behind the state, in plain words",
   "reopen": "what new idea would make this worth trying again, or null"
 }
+
+"count" is one real number that shows how far the search has got, or null.
 
 "state" is one of:
 - "working": you want another shift.

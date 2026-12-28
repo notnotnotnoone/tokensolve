@@ -1,12 +1,17 @@
 // The shapes every part shares.
 import { z } from "zod";
+import type { HuntRole } from "./hunt.ts";
 
 export const ROLES = ["translator", "lead", "oracle", "referee"] as const;
 export type Role = (typeof ROLES)[number];
+/** Everyone who needs a model picked for them. */
+export type AnyRole = Role | HuntRole | "writer";
 
 /** What the Lead writes at the end of every shift. */
 export const reportSchema = z.object({
   now: z.string(),
+  /** A big number to show before there is a plan. */
+  count: z.object({ value: z.string(), what: z.string() }).nullish(),
   ideas: z.array(z.object({ text: z.string(), dead: z.string().nullable() })),
   /** Lean names. The app decides which ones count. */
   pieces: z.array(z.string()),
@@ -32,11 +37,29 @@ export type Action = z.infer<typeof actionSchema>;
 export const phaseSchema = z.enum(["translating", "checking_statement", "working", "asking_oracle", "refereeing", "parked", "needs_you", "ended"]);
 export type Phase = z.infer<typeof phaseSchema>;
 
+const creditStateSchema = z.object({
+  state: z.enum(["making", "ready", "failed"]),
+  run: z.object({ threadId: z.string(), runId: z.string() }).nullable(),
+  shift: z.number(),
+  why: z.string(),
+  title: z.string(),
+  explain: z.string(),
+  already: z.string().nullable(),
+  where: z.string(),
+  url: z.string(),
+  message: z.string(),
+  /** Where it is on your GitHub. */
+  published: z.string().nullable(),
+});
+export type Credit = z.infer<typeof creditStateSchema>;
+
+export const kindSchema = z.enum(["full", "partial", "disproof"]);
+
 export const diveSchema = z.object({
   id: z.string(),
   name: z.string(),
   ask: z.string(),
-  kind: z.enum(["full", "partial"]),
+  kind: kindSchema,
   createdAt: z.number(),
   endedAt: z.number().nullable(),
   /** Tokens. */
@@ -71,20 +94,34 @@ export const diveSchema = z.object({
   summary: z.string(),
   why: z.string(),
   reopen: z.string().nullable(),
+  /** The hunt it came from, and which card or paper there. */
+  huntId: z.string().nullable().default(null),
+  from: z.string().nullable().default(null),
+  /** Launched by a sweep, not by you. */
+  auto: z.boolean().default(false),
+  source: z.string().default(""),
+  /** The scouts' guesses when it launched, kept to compare with what happened. */
+  guesses: z.array(z.object({ wall: z.number(), p50: z.number(), p90: z.number() })).default([]),
+  credit: creditStateSchema.nullable().default(null),
 });
 export type Dive = z.infer<typeof diveSchema>;
 
 export const launchSchema = z.object({
   name: z.string().trim().min(1).max(60).regex(/^[^"%\r\n]*$/, "The name can't use quotes or percent signs"),
   ask: z.string().trim().min(1).max(20_000),
-  kind: z.enum(["full", "partial"]),
+  kind: kindSchema,
   budget: z.number().min(100_000).max(200_000_000),
 });
 export type Launch = z.infer<typeof launchSchema>;
 
-export function newDive(id: string, input: Launch, createdAt: number): Dive {
+export type DiveOrigin = Pick<Dive, "huntId" | "from" | "auto" | "source" | "guesses">;
+const YOURS: DiveOrigin = { huntId: null, from: null, auto: false, source: "", guesses: [] };
+
+export function newDive(id: string, input: Launch, createdAt: number, origin = YOURS): Dive {
   return {
     ...input,
+    ...origin,
+    credit: null,
     id,
     createdAt,
     endedAt: null,

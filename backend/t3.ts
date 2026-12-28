@@ -94,7 +94,7 @@ export function createT3(run: RunCommand): T3 {
     },
     async findByTag(dir, tag) {
       const threads = read(z.array(threadSchema.pick({ threadId: true })), await ask(["thread", "list", "--json", "--project", dir]));
-      for (const { threadId } of threads.slice(0, 20)) {
+      for (const { threadId } of threads.slice(0, 40)) {
         const hit = (await show(threadId)).messages.find((m) => m.role === "user" && m.runId && m.text.includes(tag));
         if (hit?.runId) return { threadId, runId: hit.runId };
       }

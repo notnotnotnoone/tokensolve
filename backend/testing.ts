@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Lean, ProofCheck, Verdict } from "./lean.ts";
 import { T3Error, type Seen, type T3 } from "./t3.ts";
-import type { Report, Role } from "./types.ts";
+import type { AnyRole, Report } from "./types.ts";
 
 const DIVE = /\[dive:(\S+) role:(\S+) shift:(\d+)\]/;
 
@@ -17,13 +17,13 @@ export interface Script {
   tokensPerShift?: number;
 }
 
-export function fakeWorld(divesDir: string, script: (diveId: string) => Script, { looks = 1 } = {}) {
+export function fakeWorld(divesDir: string, script: (diveId: string) => Script, { looks = 1, answer }: { looks?: number; answer?: (role: AnyRole, id: string, shift: number, prompt: string) => unknown } = {}) {
   const threads: { threadId: string; tags: { tag: string; runId: string }[] }[] = [];
   const spent = new Map<string, number>();
   const counts = new Map<string, number>();
   const pending = new Map<string, number>();
   const world = {
-    begun: [] as { role: Role; prompt: string; threadId: string }[],
+    begun: [] as { role: AnyRole; prompt: string; threadId: string }[],
     /** Set these to make T3 misbehave. */
     closed: 0,
     loseNextAnswer: false,
@@ -38,7 +38,13 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
   };
   const pick = <T>(list: T[], n: number) => list[Math.min(n, list.length - 1)];
 
-  function act(id: string, role: Role, shift: number): void {
+  function act(id: string, role: AnyRole, shift: number, prompt: string): void {
+    if (role === "writer" || id.startsWith("h")) {
+      spent.set(id, (spent.get(id) ?? 0) + 100_000);
+      const said = answer?.(role, id, shift, prompt);
+      if (said !== undefined) writeFileSync(join(divesDir, role === "writer" ? `${id}-credit` : `${id}-${shift}`, "answer.json"), JSON.stringify(said));
+      return;
+    }
     const plan = script(id);
     const dir = join(divesDir, id);
     spent.set(id, (spent.get(id) ?? 0) + (plan.tokensPerShift ?? 100_000));
@@ -74,9 +80,9 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
       if (!threads.includes(thread)) threads.push(thread);
       const runId = `r${world.begun.length + 1}`;
       thread.tags.push({ tag, runId });
-      world.begun.push({ role: role as Role, prompt, threadId: thread.threadId });
+      world.begun.push({ role: role as AnyRole, prompt, threadId: thread.threadId });
       pending.set(runId, looks);
-      act(id, role as Role, Number(shift));
+      act(id, role as AnyRole, Number(shift), prompt);
       if (world.loseNextAnswer) {
         world.loseNextAnswer = false;
         throw new T3Error("failed", "It took too long to answer.");

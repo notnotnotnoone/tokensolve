@@ -1,65 +1,158 @@
 // Clicks through the demo in a hidden window and saves screenshots to the folder given.
 import { _electron } from "playwright-core";
 import electron from "electron";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const out = process.argv[2];
+mkdirSync(out, { recursive: true });
 const env = { ...process.env, MATH_HARNESS_HIDDEN: "1" };
 delete env.ELECTRON_RUN_AS_NODE;
 const app = await _electron.launch({ executablePath: electron, args: [".", "--fake"], env });
 const page = await app.firstWindow();
+page.setDefaultTimeout(45_000);
+// Links and folders are noted here instead of really opening.
+await app.evaluate(({ shell }) => {
+  globalThis.opened = [];
+  shell.openExternal = async (url) => void globalThis.opened.push(url);
+  shell.openPath = async (path) => (globalThis.opened.push(path), "");
+});
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
 const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
-const wait = (text, timeout = 40_000) => page.getByText(text).first().waitFor({ timeout });
-async function launch(name, budget = 60) {
-  await page.click("text=New problem");
+const wait = (text) => page.getByText(text).first().waitFor();
+const button = (name, exact = false) => page.getByRole("button", { name, exact });
+let failed = 0;
+const check = (what, ok) => {
+  if (!ok) failed++;
+  console.log(ok ? "PASS" : "FAIL", what);
+};
+
+// Find problems
+await wait("What should it look for?");
+await shot("1-first-run");
+await page.fill("#ask", "Graph theory");
+await button("Start with 4M").click();
+await wait("Looking for problems");
+await shot("2-looking");
+await wait("6 worth trying");
+check("the solved one is left out", (await page.getByText("Left out: Old question").count()) === 1);
+const first = await page.locator(".proposal strong").first().innerText();
+await button("Least tried").click();
+check("sorting moves cards", (await page.locator(".proposal strong").first().innerText()) !== first);
+await button("Best odds").click();
+const at8 = await page.locator(".proposal .num").first().innerText();
+await page.locator("#budget").fill("100");
+check("more budget raises the odds", parseInt(await page.locator(".proposal .num").first().innerText()) > parseInt(at8));
+await page.locator("#budget").fill("40");
+for (const name of ["Grid coloring", "Perfect pairs", "Closed tours"]) await page.locator(".proposal", { hasText: name }).click();
+await shot("3-proposals");
+await button(/^Launch 3 for/).click();
+
+// Watch, look inside, finish
+await wait("cases checked, none break the rule");
+await shot("4-running");
+check("Stop is in plain sight", await page.locator(".live").evaluate((tile) => {
+  const [box, stop] = [tile, [...tile.querySelectorAll(".go")].at(-1)].map((e) => e.getBoundingClientRect());
+  return stop.left >= box.left && stop.right <= box.right && stop.width > 80;
+}));
+check("several running at once", (await page.locator(".who-select option, .who button").count()) >= 2);
+await button("Details", true).click();
+await wait("Where it's from");
+await button("Back", true).click();
+await page.locator(".history .cover", { hasText: "Grid coloring" }).waitFor();
+await page.locator(".history .cover", { hasText: "Perfect pairs" }).waitFor();
+await page.locator(".history .cover", { hasText: "Closed tours" }).waitFor();
+check("launched cards leave the board", (await page.locator(".proposal").count()) === 3);
+
+// Credit
+await button("Settings", true).click();
+await page.fill("#your-name", "Sam Example");
+await shot("5-settings");
+await button("Save", true).click();
+await page.locator(".history .cover", { hasText: "Grid coloring" }).click();
+await wait("Lean accepted the proof, and the Referee agreed.");
+check("a partial step says so", (await page.getByText(/^Partial step: /).count()) > 0);
+await shot("6-solved");
+await button("Write it up").click();
+await button("Get credit for it").click();
+await wait("1. Put it on your GitHub");
+check("the message says AI did it, and has your name", /AI agents \(Claude\)[\s\S]*Sam Example/.test(await page.locator(".message-box").innerText()));
+await button("Look at the files first").click();
+await button("Publish", true).click();
+await button("Yes, make it public").click();
+await wait("It's public now.");
+await shot("7-credit");
+await button("Open example.com").click();
+await page.keyboard.press("Escape");
+const opened = await app.evaluate(() => globalThis.opened);
+check("files and the page both open", opened.length === 2 && opened[0].endsWith("package") && opened[1] === "https://example.com/open-problem");
+await button("Your wins").click();
+await wait("How good are the odds?");
+await shot("8-wins");
+await button("Done", true).click();
+await button("Back", true).click();
+
+// Papers
+await button("New hunt").click();
+await button("Disprove papers").click();
+await button("20", true).click();
+await button("Up to 4M").click();
+await shot("9-new-hunt");
+await button("Start with 12M").click();
+await page.locator(".paper.now").first().waitFor();
+await shot("10-sweep");
+await page.locator(".suspect", { hasText: "Misread" }).locator(".cover").click();
+await wait("The paper says n is at least 5");
+await wait("19 of 20 read");
+await page.locator(".suspect", { hasText: "Convex hull bound" }).getByRole("button", { name: /Running|Solved/ }).waitFor();
+check("the sweep digs in by itself", true);
+check("a misread paper can't be launched", await page.locator(".suspect", { hasText: "Equal distances" }).getByRole("button", { name: "Dig in, 4M" }).isDisabled());
+await shot("11-suspects");
+
+// Your own problems
+async function own(name, budget = "60") {
+  await button("New hunt").click();
+  await button("I have one").click();
   await page.fill("#name", name);
   await page.fill("#ask", "Prove that the first n odd numbers add up to n squared.");
-  await page.locator("#budget").fill(String(budget));
-  await page.click(".launch");
+  await page.locator("#search-budget").fill(budget);
+  await page.locator("dialog button[type=submit]").click();
 }
-await wait("New problem");
-await shot("empty");
-await launch("Odd sums");
-await wait("pieces of the proof checked by Lean");
-await shot("running");
-await wait("Lean accepted the proof, and the Referee agreed.");
-await shot("solved");
-await launch("Big wall");
-await wait("Worth another look");
-await shot("wall");
-await launch("False claim");
-await wait("It fails for n = 2.");
-await launch("Known result");
-await wait("Proved by Wiles");
-await launch("Slow one", 38);
+await own("Slow one", "0");
 await wait("The budget ran out.");
-await shot("parked");
+await shot("12-parked");
 await page.click(".fund button:has-text('2M')");
-await page.click("text=Fund 2M");
-await page.click(".go:has-text('Stop')");
-await wait("Stopping after this shift");
+await button("Fund 2M").click();
+await button("Stop", true).click();
 await wait("You stopped it.");
-await page.click("text=Bury");
-await page.locator(".outcome:has-text('Out of time')").waitFor();
-await launch("Will ask");
-await wait("Waiting for you");
-await shot("needs");
-await page.click("text=Try again");
-await wait("Waiting for you");
-await page.click("text=Bury");
-for (const [label, count] of [["Solved", 1], ["Dead ends", 5], ["All", 6]]) {
-  await page.click(`.history button:has-text("${label}")`);
-  const got = await page.locator(".history .ledger-row").count();
-  console.log(got === count ? "PASS" : "FAIL", label, got);
-}
-await page.click('.history .cover:has-text("Odd sums")');
+await button("Bury", true).click();
+await page.locator(".outcome", { hasText: "Out of time" }).waitFor();
+await own("Will ask");
+await wait("The agent finished twice");
+await button("Try again").click();
+await button("Try again").waitFor({ state: "detached" });
+await button("Try again").waitFor();
+await button("Bury", true).click();
+await own("Known result");
+await wait("Proved by Wiles");
+
+// Closing a hunt, then the light look in a small window
+await page.locator(".hunts button", { hasText: "Graph theory" }).click();
+await button("More for this hunt").click();
+await shot("13-menu");
+await button("Close this hunt").click();
+await page.locator(".hunts button", { hasText: "Graph theory" }).waitFor({ state: "detached" });
+await button("Solved", true).first().click();
+check("History can show only wins", (await page.locator(".history .ledger-row").count()) >= 1);
+await button("All", true).click();
 await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 900));
 await page.waitForTimeout(500);
-await shot("light");
-console.log("sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "errors", errors);
+await shot("14-light");
+check("no sideways scroll", (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+check(`no errors ${errors.join(" | ")}`, !errors.length);
 await app.close();
+process.exitCode = failed ? 1 : 0;

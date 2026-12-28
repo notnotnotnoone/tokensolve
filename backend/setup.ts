@@ -1,5 +1,5 @@
 // Where things live, and which GitHub repo and models to use.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -9,12 +9,20 @@ export const T3_COMMAND = join(homedir(), ".t3", "bin", "t3.cmd");
 
 const settingsSchema = z.object({
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).nullable().default(null),
+  /** The name on your results. Empty until you fill it in. */
+  name: z.string().trim().max(80).default(""),
   models: z
     .object({
       translator: z.string().default("claude-sonnet-5-5"),
       lead: z.string().default("claude-opus-5-6"),
       oracle: z.string().default("claude-fable-5-2"),
       referee: z.string().default("claude-opus-5-6"),
+      writer: z.string().default("claude-opus-5-6"),
+      scout: z.string().default("claude-opus-5-6"),
+      guesser: z.string().default("claude-opus-5-6"),
+      field: z.string().default("claude-sonnet-5-5"),
+      reader: z.string().default("claude-sonnet-5-5"),
+      rechecker: z.string().default("claude-opus-5-6"),
     })
     .prefault({}),
 });
@@ -33,6 +41,14 @@ export function loadSettings(dir: string): Settings {
   } catch (error) {
     throw new Error(`${file} has a mistake in it: ${error instanceof Error ? error.message : error}`);
   }
+}
+
+export function saveSettings(dir: string, settings: Settings): Settings {
+  const checked = settingsSchema.parse(settings);
+  const file = join(dir, "settings.json");
+  writeFileSync(`${file}.new`, JSON.stringify(checked, null, 2));
+  renameSync(`${file}.new`, file);
+  return checked;
 }
 
 /** The private repo that runs Lean, or why it can't be reached. */

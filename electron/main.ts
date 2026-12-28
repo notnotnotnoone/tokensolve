@@ -5,16 +5,19 @@ import { join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { z } from "zod";
 import { command } from "../backend/command.ts";
+import { createCredit } from "../backend/credit.ts";
 import { demo } from "../backend/demo.ts";
+import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
 import { countDive } from "../backend/meter.ts";
-import { loadPrompts } from "../backend/prompts.ts";
-import { createRunner, type RunnerParts } from "../backend/runner.ts";
-import { findCloud, loadSettings, T3_COMMAND } from "../backend/setup.ts";
+import { loadHuntPrompts, loadPrompts } from "../backend/prompts.ts";
+import { createRunner } from "../backend/runner.ts";
+import { findCloud, loadSettings, saveSettings, T3_COMMAND } from "../backend/setup.ts";
+import { createShifts } from "../backend/shifts.ts";
 import { createT3 } from "../backend/t3.ts";
 import { launchSchema } from "../backend/types.ts";
-import type { AppState, Reply } from "../src/lib/api.ts";
+import type { AppState, Commands, Reply } from "../src/lib/api.ts";
 
 const fake = process.argv.includes("--fake");
 const home = fake ? mkdtempSync(join(tmpdir(), "math-harness-demo-")) : (process.env.MATH_HARNESS_HOME ?? join(app.getPath("appData"), "Math Harness"));
@@ -22,38 +25,31 @@ mkdirSync(home, { recursive: true });
 app.setPath("userData", join(home, "window"));
 
 const one = z.object({ id: z.string() });
-const funding = one.extend({ tokens: z.number().positive().max(200_000_000) });
-const link = z.object({ url: z.string().url().startsWith("https://app.t3.codes/") });
+const tokens = z.number().positive().max(200_000_000);
+const funding = one.extend({ tokens });
+const cards = funding.extend({ items: z.array(z.string()).min(1).max(20) });
+const naming = z.object({ name: z.string().trim().max(80), models: z.record(z.string(), z.string().regex(/^[\w.-]{1,80}$/, "That model name doesn't look right")) });
 
 async function start(): Promise<void> {
   const library = openLibrary(home);
   const divesDir = join(home, "dives");
   mkdirSync(divesDir, { recursive: true });
+  let settings = loadSettings(home);
   let win: BrowserWindow | null = null;
   let problem: string | null = null;
-  const state = (): AppState => ({ dives: library.dives(), problem, demo: fake });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, models: settings.models }, problem, demo: fake });
+  const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
 
-  const shared = {
-    library,
-    divesDir,
-    prompt: loadPrompts(join(app.getAppPath(), "prompts")),
-    now: Date.now,
-    onChange: () => win && !win.isDestroyed() && win.webContents.send("harness:state", state()),
-  };
-  let parts: RunnerParts;
+  const gh = command("gh");
   let connect = async (): Promise<void> => {};
-  if (fake) {
-    parts = { ...shared, ...demo(divesDir) };
-  } else {
-    const settings = loadSettings(home);
-    const gh = command("gh");
+  function real() {
     let lean: Promise<Lean> | null = null;
     let repo = settings.repo ?? "";
     // Found on first use and after a failure, so starting offline doesn't leave it broken.
     const cloud = () =>
       (lean ??= findCloud(gh, settings.repo).then((found) => {
         problem = "problem" in found ? found.problem : null;
-        shared.onChange();
+        onChange();
         if ("problem" in found) {
           lean = null;
           throw new Error(found.problem);
@@ -63,23 +59,50 @@ async function start(): Promise<void> {
       }));
     const away = (error: unknown) => ({ ok: false as const, kind: "unchecked" as const, why: error instanceof Error ? error.message : String(error) });
     connect = () => cloud().then(() => {}, () => void setTimeout(connect, 30_000));
-    parts = {
-      ...shared,
+    const checker: Lean = {
+      checkStatement: (statement) => cloud().then((l) => l.checkStatement(statement), away),
+      checkProof: (statement, proof, pieces) => cloud().then((l) => l.checkProof(statement, proof, pieces), (error) => ({ main: away(error), pieces: {} })),
+    };
+    return {
       t3: createT3(command(T3_COMMAND)),
-      lean: {
-        checkStatement: (statement) => cloud().then((l) => l.checkStatement(statement), away),
-        checkProof: (statement, proof, pieces) => cloud().then((l) => l.checkProof(statement, proof, pieces), (error) => ({ main: away(error), pieces: {} })),
-      },
-      count: async (id) => (await countDive(divesDir, id)).spent,
-      models: settings.models,
-      checkCommand: (dir) => `node "${join(app.getAppPath(), "dist-app", "check.cjs").replaceAll("\\", "/")}" ${repo} "${dir.replaceAll("\\", "/")}" Dive.your_piece Dive.another_piece`,
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      gh,
+      lean: checker,
+      count: async (id: string) => (await countDive(divesDir, id)).spent,
+      checkCommand: (dir: string) => `node "${join(app.getAppPath(), "dist-app", "check.cjs").replaceAll("\\", "/")}" ${repo} "${dir.replaceAll("\\", "/")}" Dive.your_piece Dive.another_piece`,
+      sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     };
   }
-  const runner = createRunner(parts);
+  const world = fake ? demo(divesDir) : real();
+  const prompts = join(app.getAppPath(), "prompts");
+  const prompt = loadPrompts(prompts);
+  const shifts = createShifts(world.t3, divesDir, world.sleep);
+  const shared = { library, divesDir, shifts, count: world.count, now: Date.now, onChange };
+  // Changed in place, so a new choice applies from the next shift.
+  const models = settings.models;
+  const runner = createRunner({ ...shared, prompt, models, lean: world.lean, checkCommand: world.checkCommand, sleep: world.sleep });
+  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), models, launch: runner.launch });
+  const credit = createCredit({ ...shared, prompt, gh: world.gh, model: () => models.writer, name: () => settings.name });
 
-  const commands: Record<string, (args: unknown) => string | void> = {
+  const known = (url: string) =>
+    url.startsWith("https://app.t3.codes/") ||
+    library.dives().some((d) => [d.source, d.credit?.url, d.credit?.published].includes(url)) ||
+    library.hunts().some((h) => h.problems.some((p) => p.source === url) || h.papers.some((p) => p.url === url));
+
+  const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<void> } = {
     state: () => {},
+    startHunt: (args) => hunter.start(args as Commands["startHunt"]),
+    moreHunt: (args) => hunter.more(one.parse(args).id),
+    stopHunt: (args) => hunter.stop(one.parse(args).id),
+    fundHunt: (args) => {
+      const { id, tokens } = funding.parse(args);
+      hunter.fund(id, tokens);
+    },
+    retryHunt: (args) => hunter.retry(one.parse(args).id),
+    closeHunt: (args) => hunter.close(one.parse(args).id),
+    launchCards: (args) => {
+      const { id, items, tokens } = cards.parse(args);
+      return items.map((item) => hunter.dive(id, item, tokens))[0];
+    },
     launch: (args) => runner.launch(launchSchema.parse(args)),
     stop: (args) => runner.stop(one.parse(args).id),
     fund: (args) => {
@@ -88,12 +111,25 @@ async function start(): Promise<void> {
     },
     bury: (args) => runner.bury(one.parse(args).id),
     retry: (args) => runner.retry(one.parse(args).id),
-    open: (args) => void shell.openExternal(link.parse(args).url),
+    writeUp: (args) => credit.write(one.parse(args).id),
+    publish: (args) => credit.publish(one.parse(args).id),
+    showFiles: (args) => void shell.openPath(credit.pack(one.parse(args).id)),
+    saveSettings: (args) => {
+      const next = naming.parse(args);
+      settings = saveSettings(home, { ...settings, name: next.name, models: { ...models, ...next.models } });
+      Object.assign(models, settings.models);
+      onChange();
+    },
+    open: (args) => {
+      const { url } = z.object({ url: z.string() }).parse(args);
+      if (!/^https?:\/\//.test(url) || !known(url)) throw new Error("That link isn't one of yours.");
+      void shell.openExternal(url);
+    },
   };
-  ipcMain.handle("harness:invoke", (event, name: string, args: unknown): Reply => {
+  ipcMain.handle("harness:invoke", async (event, name: string, args: unknown): Promise<Reply> => {
     if (event.sender !== win?.webContents || !Object.hasOwn(commands, name)) return { ok: false, error: "The app didn't understand that." };
     try {
-      const id = commands[name](args) || undefined;
+      const id = (await commands[name as keyof Commands](args)) || undefined;
       return { ok: true, state: state(), id };
     } catch (error) {
       return { ok: false, error: error instanceof z.ZodError ? error.issues[0].message : error instanceof Error ? error.message : String(error) };
@@ -123,6 +159,8 @@ async function start(): Promise<void> {
   // Agents are told which repo to check with, so find it before they carry on.
   await connect();
   runner.resumeAll();
+  hunter.resumeAll();
+  credit.resumeAll();
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

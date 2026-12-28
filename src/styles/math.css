@@ -370,7 +370,7 @@
     outline-offset: 1px;
   }
 
-  .key.paper:not(.read, .now) {
+  .key.paper:not(.read, .now, .skipped) {
     background: none;
   }
 
@@ -583,18 +583,8 @@
   animation-timing-function: var(--ease);
 }
 
-/* The one-problem screen */
+/* One problem */
 @layer components {
-  .new-problem .field:not(.ask-field) {
-    width: 100%;
-  }
-
-  .new-problem .ask-field {
-    flex: 1;
-    width: 100%;
-    min-height: 120px;
-  }
-
   .blocked {
     margin-top: 14px;
     padding: 10px 12px;
@@ -728,6 +718,183 @@
   .ledger-row.opens:hover {
     background: var(--up);
     border-radius: 10px;
+  }
+}
+
+/* Hunts, papers and credit */
+@layer components {
+  .head-tools {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: -4px 0;
+  }
+
+  .search-cost {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nothing-left {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 12px 12px 12px 16px;
+    border-radius: 14px;
+    background: var(--up);
+  }
+
+  .nothing-left .btn {
+    background: var(--dim);
+  }
+
+  .why-care {
+    margin-top: 12px;
+    max-width: 78ch;
+    text-wrap: pretty;
+  }
+
+  .why-care strong {
+    font-weight: 600;
+  }
+
+  .source-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 550;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .source-link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .paper.skipped {
+    box-shadow: none;
+    background: repeating-linear-gradient(135deg, var(--dim) 0 2px, transparent 2px 5px);
+  }
+
+  .first-run form {
+    max-width: 460px;
+  }
+
+  .first-run > h2 {
+    margin: 6px 0 14px;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+
+  .go-back {
+    flex: none;
+    margin: -6px 0 -6px -6px;
+  }
+
+  .go-back + h2 {
+    margin-right: auto;
+  }
+
+  .live-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .live .live-actions .go {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .live .live-actions .go.details {
+    background: color-mix(in oklch, var(--ink) 14%, transparent);
+    color: var(--ink);
+  }
+
+  .outcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 12px;
+  }
+
+  .outcome-actions .btn.solid {
+    height: 36px;
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .outcome-actions span {
+    font-size: 13px;
+  }
+
+  .credit-text {
+    white-space: pre-line;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .message-box {
+    max-height: 200px;
+    margin-top: 10px;
+    padding: 12px 14px;
+    overflow: auto;
+    border-radius: 12px;
+    background: var(--up);
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .win-list {
+    display: grid;
+    gap: 14px;
+  }
+
+  .win-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .win-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .model-rows {
+    display: grid;
+    gap: 6px;
+  }
+
+  .model-rows label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .model-rows select {
+    width: 128px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 9px;
+    background: var(--up);
+  }
+
+  .model-rows option {
+    background: var(--card);
+    color: var(--fg);
   }
 }
 

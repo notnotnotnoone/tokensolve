@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
+import { AT_ONCE, type Hunt, type Job } from "./hunt.ts";
 import type { Dive, Role } from "./types.ts";
 
 export const LEAN_VERSION = "4.37.1";
@@ -14,9 +15,20 @@ export interface PromptInfo {
   /** Command an agent can run to have its files checked. */
   checkCommand: string;
 }
-export type MakePrompt = (role: Role, dive: Dive, info: PromptInfo) => string;
+export type MakePrompt = (role: Role | "writer", dive: Dive, info: PromptInfo) => string;
 
 const ENDINGS = { solved: "solved", out_of_time: "ran out of time", hard_wall: "hard wall", beaten: "already solved by someone else", misread: "misread" };
+
+const KINDS = { full: "a full solution", partial: "a partial step towards a bigger problem", disproof: "a disproof: show that a published claim is false" };
+
+const pastOf = (past: Dive[], title: string) =>
+  past.length ? `\n${title}\n${past.map((d) => `- ${d.name}: ${ENDINGS[d.end!]}. ${d.why}${d.reopen ? ` Worth another look if: ${d.reopen}` : ""}`).join("\n")}\n` : "";
+
+function fill(folder: string, file: string, tag: string, values: Record<string, string>): string {
+  const text = readFileSync(join(folder, `${file}.md`), "utf8").replace(/\r\n/g, "\n");
+  // One pass, so a problem that happens to contain {{dir}} is left alone.
+  return `${tag}\n${text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key])}`;
+}
 
 export function loadPrompts(folder: string): MakePrompt {
   return (role, dive, info) => {
@@ -27,7 +39,7 @@ export function loadPrompts(folder: string): MakePrompt {
     const values: Record<string, string> = {
       ask: dive.ask,
       means: dive.means,
-      kind: dive.kind === "partial" ? "a partial step towards a bigger problem" : "a full solution",
+      kind: KINDS[dive.kind],
       dir: info.dir,
       shift: String(info.shift),
       lean: LEAN_VERSION,
@@ -37,12 +49,34 @@ export function loadPrompts(folder: string): MakePrompt {
       question: dive.reports.at(-1)?.question ?? dive.reports.at(-1)?.why ?? "What would you try?",
       lifeline: dive.lifelineUsed ? "The one lifeline is used, so this ends the attempt." : "You get one lifeline: a fresh expert answers your question.",
       oracle: oracle ? "\nThe Oracle answered your question. Read `oracle.md` first.\n" : "",
-      history: past.length ? `\nEarlier problems, so nothing gets tried twice:\n${past.map((d) => `- ${d.name}: ${ENDINGS[d.end!]}. ${d.why}${d.reopen ? ` Worth another look if: ${d.reopen}` : ""}`).join("\n")}\n` : "",
+      history: pastOf(past, "Earlier problems, so nothing gets tried twice:"),
+      source: dive.source || "The user typed it in.",
       check: `To check your Lean, run this in a shell:\n${info.checkCommand}\nLean isn't installed here, so it runs on another computer. It takes about 5 minutes and the free time is limited, so check several things at once.`,
     };
-    const text = readFileSync(join(folder, `${file}.md`), "utf8").replace(/\r\n/g, "\n");
-    // One pass, so a problem that happens to contain {{dir}} is left alone.
-    return `${info.tag}\n${text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key])}`;
+    return fill(folder, file, info.tag, values);
+  };
+}
+
+export type MakeHuntPrompt = (hunt: Hunt, job: Job, info: Pick<PromptInfo, "dir" | "tag" | "history">) => string;
+
+export function loadHuntPrompts(folder: string): MakeHuntPrompt {
+  return (hunt, job, info) => {
+    const file = job.role === "scout" && hunt.kind === "deep" ? "scout-papers" : job.role;
+    const problems = hunt.problems.filter((p) => job.about.includes(p.id));
+    const papers = hunt.papers.filter((p) => job.about.includes(p.id));
+    const have = [...hunt.problems.map((p) => p.name), ...hunt.papers.map((p) => p.url)];
+    return fill(folder, file, info.tag, {
+      ask: hunt.ask || "Anything good. Pick the area yourself.",
+      dir: info.dir,
+      size: String(hunt.size),
+      // Others may be running at the same time, on the same budget.
+      tokens: Math.max(100_000, Math.round((hunt.budget - hunt.spent) / (job.role === "scout" || job.role === "field" ? 2 : AT_ONCE))).toLocaleString("en-US"),
+      feedback: job.feedback ? `Last time it was sent back:\n${job.feedback}\n\n` : "",
+      history: pastOf(info.history.slice(0, 40), "Already tried. Leave these out, unless what would reopen one has really happened:"),
+      have: have.length ? `\nAlready found, so leave these out:\n${have.map((h) => `- ${h}`).join("\n")}\n` : "",
+      problems: problems.map((p) => `### ${p.id}: ${p.name} (${KINDS[p.kind]})\n${p.ask}\n\n${p.exact}\n\nFailed tries known: ${p.tries}. Source: ${p.source}`).join("\n\n"),
+      papers: papers.map((p) => `- ${p.id}: ${p.title}\n  ${p.url}${p.finding ? `\n  Suspected mistake: ${p.finding}\n  ${p.exact}` : ""}`).join("\n"),
+    });
   };
 }
 

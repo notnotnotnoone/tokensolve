@@ -6,6 +6,7 @@ import type { Lean } from "./lean.ts";
 import { openLibrary } from "./library.ts";
 import { loadPrompts, readAnswer } from "./prompts.ts";
 import { createRunner } from "./runner.ts";
+import { createShifts } from "./shifts.ts";
 import { fakeLean, fakeWorld, gap, type Script } from "./testing.ts";
 import { newDive, reportSchema } from "./types.ts";
 
@@ -24,20 +25,21 @@ function setup(script: Script, lean: Lean = fakeLean()) {
   const open = (stopAt?: () => boolean) => {
     const library = openLibrary(home);
     const never = new Promise<void>(() => {});
+    const sleep = async (ms: number) => {
+      sleeps.push(ms);
+      if (stopAt?.()) await never;
+      await new Promise<void>((r) => setTimeout(r, 0));
+    };
     const runner = createRunner({
       library,
       divesDir: dives,
-      t3: fake.t3,
+      shifts: createShifts(fake.t3, dives, sleep),
       lean,
       count: fake.count,
       prompt,
       models: { translator: "a", lead: "b", oracle: "c", referee: "d" },
       checkCommand: (dir) => `check ${dir}`,
-      sleep: async (ms) => {
-        sleeps.push(ms);
-        if (stopAt?.()) await never;
-        await new Promise((r) => setTimeout(r, 0));
-      },
+      sleep,
       now: () => 1_700_000_000_000 + sleeps.length,
       onChange: () => {},
     });

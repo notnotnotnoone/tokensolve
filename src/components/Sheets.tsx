@@ -1,0 +1,336 @@
+// TokenShare's sheets: starting a hunt, getting credit, your wins, and settings.
+import { useState } from "react";
+import { ExternalLink } from "lucide-react";
+import type { StartHunt } from "../../backend/hunt.ts";
+import { spread } from "../../backend/odds.ts";
+import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
+import type { AppState } from "../lib/api";
+import { compactTokens } from "../lib/model";
+import { hostOf } from "../lib/words";
+import { BudgetSlider } from "./Budget";
+import { Options, Sheet } from "./ui";
+
+type Kind = "solve" | "papers" | "own";
+export type Start = { hunt: StartHunt } | { own: Launch };
+
+const ABOUT: Record<Kind, string> = {
+  solve: "Agents look for unsolved problems that are worth your tokens, and check what people already tried.",
+  papers: "Agents look through recent papers for claims that might be wrong.",
+  own: "Already have a problem? It goes straight to the agents.",
+};
+
+export function HuntForm({ problem, onStart, onCancel }: { problem: string | null; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
+  const [kind, setKind] = useState<Kind>("solve");
+  const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [how, setHow] = useState<"sweep" | "deep">("sweep");
+  const [size, setSize] = useState(40);
+  const [promote, setPromote] = useState(0);
+  const [part, setPart] = useState<"full" | "partial">("full");
+  const [millions, setMillions] = useState(4);
+  const [busy, setBusy] = useState(false);
+  const own = kind === "own";
+  const sweep = kind === "papers" && how === "sweep";
+  const ready = !problem && !busy && (!own || Boolean(name.trim() && text.trim()));
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        setBusy(true);
+        const budget = millions * 1_000_000;
+        const start: Start = own
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget } }
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, size, promote: sweep ? promote * 1_000_000 : 0, budget } };
+        void onStart(start).then((ok) => !ok && setBusy(false));
+      }}
+    >
+      <Options
+        label="Kind of hunt"
+        value={kind}
+        onChange={(value) => {
+          setKind(value);
+          setMillions(value === "solve" ? 4 : 8);
+        }}
+        options={[
+          { value: "solve", label: "Solve problems" },
+          { value: "papers", label: "Disprove papers" },
+          { value: "own", label: "I have one" },
+        ]}
+      />
+      <p className="mt-3">{ABOUT[kind]}</p>
+      {own && (
+        <>
+          <label className="label" htmlFor="name">
+            Name
+          </label>
+          <input id="name" className="field" maxLength={60} placeholder="Grid coloring" value={name} onChange={(event) => setName(event.target.value)} />
+        </>
+      )}
+      <label className="label" htmlFor="ask">
+        {own ? "What should it prove?" : "What are you after?"}
+      </label>
+      <textarea
+        id="ask"
+        className="field ask-field"
+        data-first
+        placeholder={own ? "Paste the problem or a link to it" : kind === "papers" ? "Recent geometry papers" : "Something in graph theory, or leave this empty"}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {own && (
+        <>
+          <span className="label">What would this be?</span>
+          <Options
+            label="What would this be?"
+            value={part}
+            onChange={setPart}
+            options={[
+              { value: "full", label: "A full solve" },
+              { value: "partial", label: "A partial step" },
+            ]}
+          />
+        </>
+      )}
+      {kind === "papers" && (
+        <>
+          <span className="label">How?</span>
+          <Options
+            label="How?"
+            value={how}
+            onChange={setHow}
+            options={[
+              { value: "sweep", label: "Sweep many" },
+              { value: "deep", label: "Dig into a few" },
+            ]}
+          />
+          <p className="muted mt-2 text-[13px]">
+            {sweep ? "Cheaper agents test lots of papers, and a second agent double-checks anything that looks wrong." : "You get a short list with odds, and pick which ones to launch."}
+          </p>
+        </>
+      )}
+      {sweep && (
+        <>
+          <span className="label">Papers</span>
+          <Options label="Papers" value={size} onChange={setSize} options={[20, 40, 80, 160].map((n) => ({ value: n, label: String(n) }))} />
+          <span className="label">Dig into suspects by itself</span>
+          <Options label="Dig into suspects by itself" value={promote} onChange={setPromote} options={[0, 4, 8, 16].map((n) => ({ value: n, label: n ? `Up to ${n}M` : "Ask me" }))} />
+        </>
+      )}
+      <div className="mt-4">
+        <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />
+      </div>
+      {problem && (
+        <p className="blocked" role="alert">
+          {problem}
+        </p>
+      )}
+      <div className="actions">
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn solid" disabled={!ready}>
+          {own ? "Launch" : "Start"} with {millions + (sweep ? promote : 0)}M
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function HuntSheet({ problem, onStart, onClose }: { problem: string | null; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
+  return (
+    <Sheet title="New hunt" small onClose={onClose}>
+      <h2>New hunt</h2>
+      <HuntForm problem={problem} onStart={onStart} onCancel={onClose} />
+    </Sheet>
+  );
+}
+
+interface CreditProps {
+  dive: Dive;
+  name: string;
+  onOpen: (url: string) => void;
+  onFiles: () => void;
+  onPublish: () => Promise<boolean>;
+  onClose: () => void;
+}
+
+export function CreditSheet({ dive, name, onOpen, onFiles, onPublish, onClose }: CreditProps) {
+  const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const credit = dive.credit!;
+  const message = [
+    credit.message,
+    "How it was made: AI agents (Claude) found and wrote this proof. I chose the problem and ran the agents. Lean checked the proof by computer.",
+    credit.published && `Files: ${credit.published}`,
+    name,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return (
+    <Sheet title="Get credit" locked={busy} onClose={onClose}>
+      <h2>{credit.title}</h2>
+      {credit.already && (
+        <p className="blocked" role="alert">
+          Someone may have got there first: {credit.already}
+        </p>
+      )}
+      <p className="credit-text">{credit.explain}</p>
+
+      <h3>1. Put it on your GitHub</h3>
+      {credit.published ? (
+        <p>
+          It's public now.{" "}
+          <button type="button" className="source-link" onClick={() => onOpen(credit.published!)}>
+            See it
+            <ExternalLink size={13} aria-hidden="true" />
+          </button>
+        </p>
+      ) : (
+        <>
+          <p>This shows the date you had it and gives people the files to check. It goes in a public repo called math-results, where anyone can see it.</p>
+          <div className="row-actions">
+            <button type="button" className="btn" onClick={onFiles}>
+              Look at the files first
+            </button>
+            <button
+              type="button"
+              className="btn solid"
+              disabled={busy}
+              onClick={() => {
+                if (!asking) return setAsking(true);
+                setBusy(true);
+                void onPublish().then(() => {
+                  setBusy(false);
+                  setAsking(false);
+                });
+              }}
+            >
+              {busy ? "Publishing" : asking ? "Yes, make it public" : "Publish"}
+            </button>
+          </div>
+        </>
+      )}
+
+      <h3>2. Send it</h3>
+      <p>{credit.where}</p>
+      <pre className="message-box">{message}</pre>
+      {!name && <p className="muted mt-2 text-[13px]">Add your name in Settings so it's on your results.</p>}
+      <div className="row-actions">
+        <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(message).then(() => setCopied(true))}>
+          {copied ? "Copied" : "Copy message"}
+        </button>
+        <button type="button" className="btn solid" onClick={() => onOpen(credit.url)}>
+          Open {hostOf(credit.url)}
+        </button>
+      </div>
+      <p className="muted mt-3 text-[13px]">Nothing is sent for you. Read the message first, and only send what you'd stand behind.</p>
+    </Sheet>
+  );
+}
+
+export function WinsSheet({ dives, onPick, onClose }: { dives: Dive[]; onPick: (id: string) => void; onClose: () => void }) {
+  const wins = dives.filter((d) => d.end === "solved");
+  const guessed = dives.filter((d) => d.end && d.guesses.length);
+  const expected = guessed.reduce((sum, d) => sum + spread(d.guesses, d.budget / 1_000_000).solve, 0);
+  return (
+    <Sheet title="Your wins" onClose={onClose}>
+      <h2>Your wins</h2>
+      {!wins.length && <p className="muted">Nothing yet. Every solved problem shows up here in one plain sentence.</p>}
+      <ol className="win-list">
+        {wins.map((d) => (
+          <li key={d.id}>
+            <button type="button" className="win-name" onClick={() => onPick(d.id)}>
+              {d.name}
+            </button>
+            <p>{d.summary}</p>
+            <p className="muted text-[13px]">
+              {compactTokens(d.spent)} tokens, {new Date(d.endedAt ?? d.createdAt).toLocaleDateString()}
+              {d.credit?.published ? ", on your GitHub" : ""}
+            </p>
+          </li>
+        ))}
+      </ol>
+      {guessed.length > 0 && (
+        <p className="muted mt-3 text-[13px]">
+          How good are the odds? Across {guessed.length} finished {guessed.length === 1 ? "problem" : "problems"}, the scouts expected about {expected.toFixed(1)} solved. The real number is{" "}
+          {guessed.filter((d) => d.end === "solved").length}.
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+const MODELS = [
+  ["claude-fable-5-2", "Fable 5.2"],
+  ["claude-opus-5-6", "Opus 5.6"],
+  ["claude-opus-5-5", "Opus 5.5"],
+  ["claude-sonnet-5-5", "Sonnet 5.5"],
+  ["claude-haiku-5-5", "Haiku 5.5"],
+];
+const JOBS: [AnyRole, string][] = [
+  ["lead", "Works on the proof"],
+  ["oracle", "Helps when it's stuck"],
+  ["referee", "Judges the result"],
+  ["translator", "Writes problems in Lean"],
+  ["writer", "Writes up wins"],
+  ["scout", "Finds problems"],
+  ["guesser", "Guesses the odds"],
+  ["field", "Picks papers"],
+  ["reader", "Reads papers"],
+  ["rechecker", "Double-checks suspects"],
+];
+
+export function SettingsSheet({ settings, onSave, onClose }: { settings: AppState["settings"]; onSave: (settings: AppState["settings"]) => Promise<boolean>; onClose: () => void }) {
+  const [name, setName] = useState(settings.name);
+  const [models, setModels] = useState(settings.models);
+  return (
+    <Sheet title="Settings" small onClose={onClose}>
+      <h2>Settings</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave({ name, models }).then((ok) => ok && onClose());
+        }}
+      >
+        <label className="label" htmlFor="your-name">
+          Your name on results
+        </label>
+        <input id="your-name" className="field" data-first maxLength={80} placeholder="How you want to be credited" value={name} onChange={(event) => setName(event.target.value)} />
+        <h3>Which model does what</h3>
+        <div className="model-rows">
+          {JOBS.map(([role, label]) => (
+            <label key={role}>
+              <span>{label}</span>
+              <select value={models[role]} onChange={(event) => setModels({ ...models, [role]: event.target.value })}>
+                {!MODELS.some(([id]) => id === models[role]) && <option value={models[role]}>{models[role]}</option>}
+                {MODELS.map(([id, title]) => (
+                  <option key={id} value={id}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn solid">
+            Save
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

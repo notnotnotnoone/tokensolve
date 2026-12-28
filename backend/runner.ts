@@ -6,13 +6,14 @@ import { next, type Event } from "./engine.ts";
 import type { Lean } from "./lean.ts";
 import type { Library } from "./library.ts";
 import { readAnswer, type MakePrompt } from "./prompts.ts";
-import { T3Error, type Started, type T3 } from "./t3.ts";
-import { launchSchema, newDive, reportSchema, type Action, type Dive, type Launch, type Role } from "./types.ts";
+import type { Owner, Shifts } from "./shifts.ts";
+import type { Started } from "./t3.ts";
+import { launchSchema, newDive, reportSchema, type Action, type Dive, type DiveOrigin, type Launch, type Role } from "./types.ts";
 
 export interface RunnerParts {
   library: Library;
   divesDir: string;
-  t3: T3;
+  shifts: Shifts;
   lean: Lean;
   count: (diveId: string) => Promise<number>;
   prompt: MakePrompt;
@@ -23,8 +24,6 @@ export interface RunnerParts {
   onChange: () => void;
 }
 
-const LOOK_MS = 5_000;
-const RETRY_MS = 60_000;
 const RECOUNT_MS = 10 * 60_000;
 
 const translatedSchema = z.object({ means: z.string().min(1), solved: z.boolean(), why: z.string() });
@@ -33,7 +32,7 @@ const refereeSchema = z.object({ agrees: z.boolean(), why: z.string() });
 export type Runner = ReturnType<typeof createRunner>;
 
 export function createRunner(parts: RunnerParts) {
-  const { library, t3, lean } = parts;
+  const { library, shifts, lean } = parts;
   const working = new Map<string, Promise<void>>();
 
   function change(id: string, make: (dive: Dive) => Dive): Dive {
@@ -51,21 +50,7 @@ export function createRunner(parts: RunnerParts) {
   /** The Referee works apart, so it never sees how the result was made. */
   const refereeFolder = (id: string) => join(parts.divesDir, `${id}-referee`);
 
-  /** Keeps trying while T3 is closed or the plan's limit is hit. None of that waiting costs budget. */
-  async function patiently<T>(id: string, ask: (retrying: boolean) => Promise<T>): Promise<T> {
-    for (let retrying = false; ; retrying = true) {
-      try {
-        const answer = await ask(retrying);
-        if (library.get(id)?.waitingOn) change(id, (d) => ({ ...d, waitingOn: null }));
-        return answer;
-      } catch (error) {
-        if (!(error instanceof T3Error) || error.kind === "failed") throw error;
-        const waitingOn = error.kind === "limit" ? "Your plan's limit is used up. It carries on when that resets." : "T3 Code isn't open. It carries on once it is.";
-        if (library.get(id)?.waitingOn !== waitingOn) change(id, (d) => ({ ...d, waitingOn }));
-        await parts.sleep(RETRY_MS);
-      }
-    }
-  }
+  const ownerOf = (id: string): Owner => ({ waitingOn: () => library.get(id)?.waitingOn ?? null, wait: (waitingOn) => void change(id, (d) => ({ ...d, waitingOn })) });
 
   function prepare(dive: Dive, role: Role): string {
     const dir = role === "referee" ? refereeFolder(dive.id) : folder(dive.id);
@@ -90,19 +75,13 @@ export function createRunner(parts: RunnerParts) {
     const run = dive.run!;
     const dir = role === "referee" ? refereeFolder(id) : folder(id);
     const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir) });
-    const started = await patiently(id, async (retrying) => {
-      if (!retrying && !reopened) await t3.ensureProject(parts.divesDir, "Math Harness");
-      // It may have gone out just before the app closed or the answer got lost.
-      const sent = retrying || reopened ? await t3.findByTag(parts.divesDir, run.tag) : null;
-      if (sent) return sent;
-      try {
-        return await t3.begin({ dir: parts.divesDir, threadId: role === "lead" ? dive.leadThread : null, prompt, title: `${dive.name}: ${role}`, model: parts.models[role] });
-      } catch (error) {
-        // No answer doesn't mean it wasn't sent, and sending twice would cost twice.
-        const landed = await t3.findByTag(parts.divesDir, run.tag).catch(() => null);
-        if (landed) return landed;
-        throw error;
-      }
+    const started = await shifts.send(ownerOf(id), {
+      tag: run.tag,
+      prompt,
+      title: `${dive.name}: ${role}`,
+      model: parts.models[role],
+      threadId: role === "lead" ? dive.leadThread : null,
+      maybeSent: reopened,
     });
     change(id, (d) => ({ ...d, run: { ...run, ...started }, leadThread: role === "lead" ? started.threadId : d.leadThread }));
     return started;
@@ -112,14 +91,9 @@ export function createRunner(parts: RunnerParts) {
     let started: Started;
     try {
       started = await sendShift(id, role);
-      for (;;) {
-        const { seen, link, why } = await patiently(id, () => t3.look(started));
-        if (link && library.get(id)!.link !== link) change(id, (d) => ({ ...d, link }));
-        if (seen === "waiting") return { type: "waiting", role };
-        if (seen === "failed") return await counted(id, { type: "bad_report", role, why });
-        if (seen === "done") break;
-        await parts.sleep(LOOK_MS);
-      }
+      const { seen, why } = await shifts.finish(ownerOf(id), started, (link) => library.get(id)!.link !== link && change(id, (d) => ({ ...d, link })));
+      if (seen === "waiting") return { type: "waiting", role };
+      if (seen === "failed") return await counted(id, { type: "bad_report", role, why });
     } catch (error) {
       return await counted(id, { type: "bad_report", role, why: error instanceof Error ? error.message : String(error) });
     }
@@ -204,10 +178,10 @@ export function createRunner(parts: RunnerParts) {
   }
 
   return {
-    launch(input: Launch): string {
+    launch(input: Launch, origin?: DiveOrigin): string {
       const checked = launchSchema.parse(input);
       const id = `${parts.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      library.save(newDive(id, checked, parts.now()));
+      library.save(newDive(id, checked, parts.now(), origin));
       parts.onChange();
       drive(id);
       return id;

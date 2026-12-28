@@ -1,6 +1,6 @@
 # Math Harness design
 
-Date: 2026-12-28. Status: approved. Nothing is built yet.
+Date: 2026-12-28. Status: approved and built. Not yet run with real agents.
 
 Items marked **(my call)** were proposed in this document and approved with it.
 
@@ -43,7 +43,7 @@ It's for one person, new to math, who wants results for a portfolio. The people 
 2. After some quick field research, choose **Sweep many** or **Dig into a few**.
 3. In a sweep, cheap agents test one paper each and look for a counterexample.
 4. A suspect is checked again by a fresh agent, against the newest version of the paper.
-5. If the sweep can prove the problem by itself, it does. If it can't, the suspect becomes a dive, as long as the sweep's promotion budget allows. You can also press **Dig deeper**.
+5. A suspect that holds up becomes a dive, as long as the sweep's promotion budget allows. You can also press **Dig in**. Sweep agents never prove anything themselves, because every win has to go through Lean and the Referee.
 
 ### How a dive ends
 
@@ -56,6 +56,12 @@ It's for one person, new to math, who wants results for a portfolio. The people 
 | Misread | The problem or paper didn't say what we thought | Buried |
 
 When the Lead is stuck it can ask the Oracle once. If it gets stuck again, it stops.
+
+### Getting credit
+
+1. On a solved problem, press **Write it up**. An agent checks once more that nobody got there first, finds where to send it, and writes a plain explanation and a message.
+2. **Publish** puts the proof in a public `math-results` repo on your GitHub, after asking you to confirm.
+3. You copy the message and send it yourself. The app always adds that AI did the math.
 
 ## The rules it never breaks
 
@@ -170,7 +176,7 @@ Each step ends with something that works.
 2. **One dive by hand.** You type in a problem. Shifts, the Lean checker, all five endings and the Referee work. The screen is plain.
 3. **The solve board.** Hunts, scouts, proposals, odds and History, with the approved look.
 4. **Papers.** Sweep, suspects and promotion.
-5. **Extras.** A morning report, and a page of wins for your portfolio.
+5. **Extras.** A line saying what finished since last time, a page of wins, and getting credit.
 
 Steps 1 and 2 come first because the rest is worthless without them.
 

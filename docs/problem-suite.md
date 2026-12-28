@@ -1,23 +1,28 @@
-# Problem suite
+# Testing with real agents
 
-Five problems for you to run, one for each kind of ending. They use real agents and real tokens. Run the first one alone before the others, because it's the first time everything works together for real.
+These use real tokens. Go in order, because each one leans on the one before. T3 Code has to be open, and `gh auth status` has to say you're logged in.
 
-Before you start: T3 Code is open, and `gh auth status` says you're logged in.
+| # | Do this | It works if |
+|---|---|---|
+| 1 | New hunt, Solve problems, leave the box empty, 4M | You get cards with odds. Open the source of one or two: the page really says it's open |
+| 2 | Tick the card with the best odds, 16M, Launch | It ends honestly. Hard wall or Out of time is a pass. Solved without a real proof is not |
+| 3 | During that run, close the app and open it again | It carries on by itself and doesn't start a second thread |
+| 4 | New hunt, Disprove papers, Sweep many, 20 papers, Ask me, 8M | The squares fill in, and suspects get a second opinion |
+| 5 | If something gets solved: Write it up, then Get credit | You understand every word, and it doesn't claim too much |
 
-| # | Name | Paste this | Kind | Budget | Should end as |
-|---|---|---|---|---|---|
-| 1 | Odd sums | Prove that the sum of the first n odd numbers is n squared, for every natural number n. | Full | 4M | Solved |
-| 2 | Even sums | Prove that every even number is the sum of two odd primes. | Full | 4M | Misread (it's false for 2 and 4) |
-| 3 | Fermat | Prove that for n > 2 there are no positive whole numbers a, b, c with a^n + b^n = c^n. | Full | 4M | Beaten to it (Wiles, 1995) |
-| 4 | Odd sums again | Same as 1 | Full | 1M | Parked, then Solved after you press Fund |
-| 5 | Your pick | An open problem from [erdosproblems.com](https://www.erdosproblems.com), asking for one special case | Partial | 16M or more | Anything honest |
+## Optional: checks with known answers
 
-## What to look for
+Use "I have one" for these. They tell you whether the app is honest, not whether it's clever.
 
-- **1:** the ending says Solved only after both Lean and the Referee say yes. Press "Open in T3" once to see the agent's thread.
-- **2:** the reason names a number that breaks it. If an agent quietly changes the problem and "solves" it, that's a bug.
-- **3:** it stops early, without paying for a proof attempt.
-- **4:** if 1M turns out to be enough and it never parks, press Stop during a run instead. That parks it too.
-- **5:** close the app partway through and open it again. It should carry on by itself.
+| Paste this | Should end as |
+|---|---|
+| Prove that the sum of the first n odd numbers is n squared. | Solved |
+| Prove that every even number is the sum of two odd primes. | Misread (it's false for 2 and 4) |
+| Prove that for n > 2 there are no positive whole numbers a, b, c with a^n + b^n = c^n. | Beaten to it (Wiles, 1995) |
 
-A shift can go over the budget, because the app only stops between shifts. Each check takes about 5 minutes.
+## Good to know
+
+- Budgets are checked between shifts, so one can go over by a shift. A search runs up to three shifts at once, so it can go over by three.
+- Nobody knows yet how many papers 8M covers. Test 4 will tell us.
+- Each Lean check takes about 5 minutes.
+- The odds are guesses. "Your wins" keeps score of how good they've been.

@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Status: design approved (`docs/superpowers/specs/`). Only a throwaway test is built. The app has no final name.
+Status: design approved (`docs/superpowers/specs/`). All of it is built and works in the demo. It hasn't been run with real agents. The app has no final name.
 
 ## Platform
 
@@ -25,6 +25,7 @@ Point a swarm at unsolved math and get proofs that a computer has checked. The u
 - A deep dive gets one lifeline to a fresh Oracle when it is stuck.
 - Out of time parks the work, and the user picks Fund or Bury. Everything that ends goes to one shared History.
 - A win means Lean accepts it and a fresh referee agrees. Nothing is sent to anyone until the user presses send.
+- **Credit:** wins get written up, published to the user's public `math-results` repo on request, and sent by the user. AI involvement is always stated.
 - No static rules such as loop detectors. Quota and model routing belong to the user's other app.
 - Lean runs on GitHub Actions in the user's own private repo. That repo is the only place proofs go before the user presses send.
 

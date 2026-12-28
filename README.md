@@ -1,29 +1,34 @@
 # Math Harness
 
-Point AI agents at unsolved math and get back proofs a computer has checked. Agents work in T3 Code. Lean checks their proofs on GitHub's computers, so you don't install it.
+Finds unsolved math problems, points AI agents at them, and gets you credit for what they solve. Agents work in T3 Code. Lean checks their proofs on GitHub's computers, so you don't install it.
 
 ## Run it
 
 ```
 npm install
-npm run build
 npm start        the real app
 npm run fake     a free demo with pretend agents
 ```
 
 The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 
-In the demo, a word in the problem's name picks the ending: "wall", "slow", "false", "known" or "ask". Anything else gets solved.
+## What it does
+
+1. **Solve problems:** a scout finds open problems, and three others separately guess the odds. You pick cards and set a budget.
+2. **Disprove papers:** sweep many papers for false claims, or get a short list to dig into.
+3. **Every win needs two yeses:** Lean accepts the proof, and a fresh Referee agrees it answers the problem.
+4. **Credit:** an agent checks it's still new and writes it up. You publish it to a public `math-results` repo and send the message yourself. It always says AI did the math.
 
 ## Where things are
 
-- `backend/`: what happens next, T3, Lean and token counting
+- `backend/hunt.ts` decides what a search does next, and `backend/engine.ts` does that for one problem. `hunter.ts` and `runner.ts` carry it out
+- `backend/credit.ts`: write-ups and publishing
 - `prompts/`: what each agent is told
 - `lean/`: the checker. `sh scripts/push-lean.sh` sends it to your private GitHub repo
 - `src/`, `electron/`: the window
-- `docs/problem-suite.md`: five real problems to try
+- `docs/problem-suite.md`: how to test it with real agents
 
-Your problems are saved in `%APPDATA%\Math Harness`. Models can be changed in `settings.json` there.
+Everything is saved in `%APPDATA%\Math Harness`.
 
 ## Test it
 
