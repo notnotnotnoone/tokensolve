@@ -1,0 +1,42 @@
+import { expect, test } from "vitest";
+import type { Result } from "./command.ts";
+import { createT3, T3Error } from "./t3.ts";
+
+const ok = (value: unknown): Result => ({ code: 0, out: JSON.stringify(value), err: "" });
+const thread = (over = {}) => ({ threadId: "t", title: "x", link: "[x](t3)", status: "completed", latestRunId: "r1", activeRunId: null, pendingRequestCount: 0, pendingBackgroundTasks: [], ...over });
+const shown = (over = {}, more = {}) => ok({ thread: thread(over), messages: [], error: null, ...more });
+const run = { threadId: "t", runId: "r1" };
+const looking = async (answer: Result) => (await createT3(async () => answer).look(run)).seen;
+const shift = { dir: "C:\\d", threadId: null, prompt: 'a "b" 50%\nc', title: "T", model: "m" };
+
+test("sends the prompt through stdin, never as an argument", async () => {
+  const calls: [string[], string | undefined][] = [];
+  const t3 = createT3(async (args, input) => (calls.push([args, input]), ok({ threadId: "t", runId: "r1" })));
+  expect(await t3.begin(shift)).toEqual(run);
+  expect(calls[0][0]).toContain("-");
+  expect(calls[0][0].join(" ")).not.toContain("50%");
+  expect(calls[0][1]).toBe(shift.prompt);
+});
+test("reads each state of a thread", async () => {
+  expect(await looking(shown())).toBe("done");
+  expect(await looking(shown({ activeRunId: "r1", status: "running" }))).toBe("running");
+  expect(await looking(shown({ status: "interrupted" }))).toBe("failed");
+  expect(await looking(shown({ pendingRequestCount: 1, status: "running" }))).toBe("waiting");
+});
+test("isn't done while background tasks are left, or after the agent woke itself up", async () => {
+  expect(await looking(shown({ pendingBackgroundTasks: [{}] }))).toBe("running");
+  expect(await looking(shown({ latestRunId: "r2", activeRunId: "r2" }))).toBe("running");
+});
+test("knows when T3 is closed", async () => {
+  const t3 = createT3(async () => ({ code: 1, out: "", err: "No running T3 Code server uses C:\\x. Start T3 Code, then retry." }));
+  await expect(t3.begin(shift)).rejects.toMatchObject({ kind: "not_running" });
+});
+test("knows when the plan's limit is hit", async () => {
+  await expect(looking(shown({ status: "failed" }, { error: "Claude usage limit reached" }))).rejects.toBeInstanceOf(T3Error);
+});
+test("finds a sent shift by its tag, and only in what the app sent", async () => {
+  const messages = [{ role: "assistant", runId: "r0", text: "[dive:abc role:lead shift:3]" }, { role: "user", runId: "r1", text: "[dive:abc role:lead shift:3]\nGo" }];
+  const t3 = createT3(async (args) => (args[1] === "list" ? ok([thread()]) : shown({}, { messages })));
+  expect(await t3.findByTag("C:\\d", "[dive:abc role:lead shift:3]")).toEqual(run);
+  expect(await t3.findByTag("C:\\d", "[dive:abc role:lead shift:4]")).toBeNull();
+});

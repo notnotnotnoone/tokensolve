@@ -1,0 +1,37 @@
+{
+  "name": "math-harness",
+  "productName": "Math Harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Points AI agents at unsolved math and brings back proofs a computer has checked.",
+  "type": "module",
+  "main": "dist-app/main.cjs",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "npm run typecheck && vite build && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "fake": "npm run build && electron . --fake"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "45.8.2",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.469.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
