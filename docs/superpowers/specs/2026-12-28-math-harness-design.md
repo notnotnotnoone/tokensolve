@@ -94,14 +94,14 @@ The odds are guesses, and the app says so. It saves each guess next to what real
 
 ### Talking to T3 Code
 
-T3 Code has a command that starts a thread, sends it messages and waits for a reply in a fixed format: `t3 thread start`, `send` and `show`. The help text confirms this. It hasn't been tried from an app yet.
+T3 Code has a command that starts a thread, sends it messages and waits for a reply in a fixed format: `t3 thread start`, `send` and `show`. This has been tested from a small window.
 
 That command has two gaps:
 
 - It has **no way to stop a thread**.
 - It **doesn't report tokens used**.
 
-So a dive runs in **shifts (my call)**. The app asks the Lead for one shift of work. The Lead works freely, then returns a short report. If there's budget left and you haven't pressed Stop, the app sends the next shift.
+So a dive runs in **shifts (my call)**. The app asks the Lead for one shift of work. The Lead works freely, then writes a short report to a file. T3 can't show the report again later, so a file is the only way to keep it if the app closes. If there's budget left and you haven't pressed Stop, the app sends the next shift.
 
 Shifts aren't there to judge the Lead or catch loops. They only give the app a place to check the budget and your Stop button. This has two effects:
 
@@ -112,7 +112,9 @@ Each shift report has: what it's doing now, ideas tried and why they died, the p
 
 ### Counting tokens
 
-This is the biggest unknown left. The plan is to read the session logs that Claude and Codex keep on this computer, matched to each thread, including its helpers. If that can't be made reliable, budgets switch to hours, which the app can always measure. The app will never show a token count it can't back up.
+Tested and working for Claude ([findings](../../findings/2026-12-28-t3-link.md)). Each dive runs in its own folder, and the app adds up the session logs from that folder, helpers included. A budget counts new input, cache writes and output. It leaves out cache reads.
+
+Codex isn't proven yet. If its logs can't be counted, Codex dives use budgets in hours. The app will never show a token count it can't back up.
 
 ### The parts
 
@@ -170,6 +172,8 @@ Each step ends with something that works.
 5. **Extras.** A morning report, and a page of wins for your portfolio.
 
 Steps 1 and 2 come first because the rest is worthless without them.
+
+A new thread costs about 63,000 tokens before any work starts. So a dive stays in one thread, and step 4 has to test how many papers one cheap agent can read before it picks a sweep size.
 
 ## Testing
 

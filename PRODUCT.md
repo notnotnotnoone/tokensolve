@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Status: design approved (`docs/superpowers/specs/`). Nothing is built. The app has no final name.
+Status: design approved (`docs/superpowers/specs/`). Only a throwaway test is built. The app has no final name.
 
 ## Platform
 
@@ -30,8 +30,7 @@ Point a swarm at unsolved math and get proofs that a computer has checked. The u
 
 ## Unproven
 
-- Driving T3 Code from this app. `t3 thread start` and `send` exist, but there is no stop command and no token count.
-- Counting the tokens a dive uses, from local session logs.
+- Counting tokens for Codex dives. Driving T3 Code and counting Claude tokens both work (`docs/findings/`).
 
 ## Evidence on Hand
 

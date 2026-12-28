@@ -56,13 +56,13 @@ test("returns zeros when there are no logs", async () => {
 });
 
 test("keeps counting after an agent changes folder", async () => {
-  write("claude/projects/C--dives-a/s1.jsonl", reply("m1"), reply("m2", 10, { cwd: "C:\dives\a\proof" }));
-  write("claude/projects/C--dives-a/s1/subagents/agent-x.jsonl", reply("m3", 10, { cwd: "C:\dives\a\proof" }));
+  write("claude/projects/C--dives-a/s1.jsonl", reply("m1"), reply("m2", 10, { cwd: "C:\\dives\\a\\proof" }));
+  write("claude/projects/C--dives-a/s1/subagents/agent-x.jsonl", reply("m3", 10, { cwd: "C:\\dives\\a\\proof" }));
   assert.equal((await count()).spent, 336);
 });
 
 test("ignores a folder whose log name looks the same", async () => {
-  write("claude/projects/C--dives-a/s1.jsonl", reply("m1", 10, { cwd: "C:\dives-a" }));
+  write("claude/projects/C--dives-a/s1.jsonl", reply("m1", 10, { cwd: "C:\\dives-a" }));
   assert.equal((await count()).spent, 0);
 });
 

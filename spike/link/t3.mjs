@@ -67,3 +67,10 @@ export const showThread = async (id) => parse(check(await run(["thread", "show",
 export const startShift = async (dir, prompt, { title, model = [] }) =>
   readShift(check(await run(["thread", "start", dir, "-", "--title", title, ...model, ...SHIFT], { input: prompt })));
 export const sendShift = async (id, prompt) => readShift(check(await run(["thread", "send", id, "-", ...SHIFT], { input: prompt })));
+
+/** Returns as soon as the shift is accepted, so its thread id can be saved before the work is done. */
+export async function beginShift({ dir, threadId, prompt, title, model = [] }) {
+  const args = threadId ? ["thread", "send", threadId, "-"] : ["thread", "start", dir, "-", "--title", title, ...model];
+  const raw = parse(check(await run([...args, "--json"], { input: prompt })));
+  return { threadId: threadId ?? raw.threadId ?? raw.thread?.threadId, raw };
+}
