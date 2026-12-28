@@ -108,11 +108,13 @@ Shifts aren't there to judge the Lead or catch loops. They only give the app a p
 - **Stop** takes effect when the current shift ends. The button says "Stopping after this shift" and links to the thread, where you can stop it right away.
 - A dive can go **over budget by up to one shift**. The app shrinks the last shift to keep this small and shows the real total.
 
+A shift is over when the run the app started has ended and the thread has no background tasks left. An agent with leftover tasks can wake itself up and keep spending, so the Lead is told to clear them before it reports, and the app counts tokens again afterwards.
+
 Each shift report has: what it's doing now, ideas tried and why they died, the plan's pieces, whether the Oracle was used, and whether it's done, stuck or still going.
 
 ### Counting tokens
 
-Tested and working for Claude ([findings](../../findings/2026-12-28-t3-link.md)). Each dive runs in its own folder, and the app adds up the session logs from that folder, helpers included. A budget counts new input, cache writes and output. It leaves out cache reads.
+Tested and working for Claude ([findings](../../findings/2026-12-28-t3-link.md)). Each dive runs in its own folder, and the app adds up the session logs from that folder, helpers included. A budget counts new input, cache writes and output in full, and cache reads at a tenth.
 
 Codex isn't proven yet. If its logs can't be counted, Codex dives use budgets in hours. The app will never show a token count it can't back up.
 
@@ -173,11 +175,11 @@ Each step ends with something that works.
 
 Steps 1 and 2 come first because the rest is worthless without them.
 
-A new thread costs about 63,000 tokens before any work starts. So a dive stays in one thread, and step 4 has to test how many papers one cheap agent can read before it picks a sweep size.
+In testing, a new thread cost about 63,000 tokens before any real work. So a dive stays in one thread, and step 4 has to test how many papers one cheap agent can read before it picks a sweep size.
 
 ## Testing
 
-- The engine is tested with a fake T3 link, so tests cost no tokens.
+- The engine is tested with a fake T3 link, so tests cost no tokens. One test covers an agent that wakes itself up after its report.
 - Tests cover every ending, going over budget, stopping, and reopening the app partway through a shift.
 - The Lean checker is tested with a good proof, a broken one, one with a gap and one with an added assumption.
 - Before the first real dive, the app has to re-prove a small known result from start to finish.
