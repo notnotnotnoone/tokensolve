@@ -352,12 +352,9 @@ export interface Figure {
   value: number;
   reports: number;
 }
-/** A figure from fewer senders than this is too easy to fake. */
-const ENOUGH = 3;
-
-/** What others measured for your Claude plan, to use until you've measured your own. */
+/** What has been shared for your Claude plan, to use until this computer has measured it. */
 export function borrowed(figures: readonly Figure[], plan: string): Record<string, number> {
-  return Object.fromEntries(figures.filter((f) => f.plan === plan && f.reports >= ENOUGH && f.kind in AT_LEAST && f.value > 0).map((f) => [f.kind, f.value]));
+  return Object.fromEntries(figures.filter((f) => f.plan === plan && f.kind in AT_LEAST && f.value > 0).map((f) => [f.kind, f.value]));
 }
 
 export async function fetchFigures(url = REPORT_URL.replace(/report$/, "figures")): Promise<Figure[]> {
@@ -404,7 +401,7 @@ export function viewPlans(settings: PlanSettings, meters: Meters, scan: Scan | n
   const mine = ratesOf(scan, settings.promos);
   const rates = { ...borrowed(figures, chosenPlans(settings, meters).claude), ...mine };
   return {
-    lines: planLines(settings, meters, rates, now, Object.keys(mine).length ? ", measured here" : ", as others measured it"),
+    lines: planLines(settings, meters, rates, now, Object.keys(mine).length ? ", measured here" : ", from shared figures"),
     settings,
     chosen: chosenPlans(settings, meters),
     report: scan && reportOf(settings, meters, scan, now),

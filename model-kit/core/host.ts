@@ -52,8 +52,7 @@ export function createModelKit(dir: string, demo?: { meters: Meters; scan: Scan;
       if (demo) return;
       listed = readCatalog();
       show();
-      // Only asked for by someone who shares.
-      if (settings.share) figures = await fetchFigures().catch(() => figures);
+      figures = await fetchFigures().catch(() => figures);
       prices = readPrices();
       scan = await scanLogs();
       onChange();

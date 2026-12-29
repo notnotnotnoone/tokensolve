@@ -61,8 +61,8 @@ how good the job needs it to be, and the plans that can pay (`kit.payable(shares
 - On OpenCode only DeepSeek V4.1 Flash and Hy4.1 flash are offered, unless you tick the box in the plans
   window. The Go figures are for those two (`GO_MONTH` and `OPENCODE_MODELS` in `core/plans.ts`).
 - Shared reports go to `REPORT_URL` in `core/plans.ts`, and only while sharing is on (it starts off).
-  While sharing, the app also reads `GET /figures` (the middle value of the last 30 days), and uses it
-  for your Claude plan until you've measured your own. A figure needs at least 3 senders.
+  Anyone's app reads `GET /figures` (the middle value of the last 30 days), and uses it for their Claude
+  plan until their computer has measured it. More days of sharing make it more accurate.
 - To run your own server, in `server/`: `npx wrangler d1 create model-kit-reports`, put its id in
   `wrangler.toml`, `npx wrangler d1 execute model-kit-reports --remote --file=schema.sql`,
   `npx wrangler deploy`, then `npx wrangler secret put SALT` with any long random text.

@@ -63,7 +63,7 @@ test("a shared report holds figures and listed names only, and goes nowhere with
   expect(await sendReport(report, "http://example.com")).toBe(false);
 });
 
-test("other people's figures are used only once enough of them agree there's something to use", () => {
+test("shared figures fill in for your own plan, even from a single report", () => {
   const figure = (kind: string, reports: number, plan = "Claude Pro") => ({ plan, kind, value: 0.3, reports });
-  expect(borrowed([figure("five_hour", 3), figure("seven_day", 2), figure("price", 9), figure("five_hour", 9, "Claude Max 5x")], "Claude Pro")).toEqual({ five_hour: 0.3 });
+  expect(borrowed([figure("five_hour", 1), figure("price", 9), figure("five_hour", 9, "Claude Max 5x")], "Claude Pro")).toEqual({ five_hour: 0.3 });
 });
