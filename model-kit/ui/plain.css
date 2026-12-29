@@ -1,0 +1,10 @@
+/* A default look for an app with none of its own. Everything here is easy to override. */
+:where(.model-kit).muted, :where(.model-kit) .muted { opacity: 0.7; }
+:where(.model-kit) .fig { font-weight: 600; white-space: nowrap; }
+:where(.model-kit) .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:where(.model-kit) .line > :first-child { white-space: nowrap; }
+:where(.model-kit) .label { display: block; margin: 14px 0 6px; font-weight: 550; }
+:where(.model-kit) .field { display: block; width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; font: inherit; }
+:where(.model-kit) .btn { height: 32px; padding: 0 12px; font: inherit; cursor: pointer; }
+:where(.model-kit) .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+:where(.model-kit) dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 24px; box-sizing: border-box; }

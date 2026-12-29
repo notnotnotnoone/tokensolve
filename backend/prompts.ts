@@ -23,6 +23,18 @@ const ENDINGS = { solved: "solved", out_of_time: "ran out of time", hard_wall: "
 
 const KINDS = { full: "a full solution", partial: "a partial step towards a bigger problem", disproof: "a disproof: show that a published claim is false" };
 
+const LAST_PIECE = `Look for last pieces: problems where nearly everything is already proved and one gap is left. For example, every case is done but one, a paper says its result "would follow if" something specific held, or only a limited number of cases remain. In "exact", say what is already proved, by whom, and the one thing missing. Check that the gap is really small, and not the hard part that everyone left behind.`;
+const IMPACT = `Look for results working mathematicians would care about: questions that several papers ask, or that other results depend on. Worse odds are fine, but give each one a concrete reason it might give way now, such as a newer method nobody has tried on it. Leave out small leftover cases, and famous problems that have beaten everyone.`;
+const LESSER_KNOWN = "Prefer lesser known problems with few serious tries over famous ones that beat everyone.";
+/** What the Scout is told, for each step of the slider. */
+const AIM_TEXT = [
+  `${LAST_PIECE} ${LESSER_KNOWN}`,
+  `About three in four should be last pieces, and the rest bigger.\n\n${LAST_PIECE} ${LESSER_KNOWN}`,
+  `${LESSER_KNOWN} A partial step is as welcome as a full solve.`,
+  `About three in four should be results that matter, and the rest easier.\n\n${IMPACT}`,
+  IMPACT,
+];
+
 const pastOf = (past: Dive[], title: string) =>
   past.length ? `\n${title}\n${past.map((d) => `- ${d.name}: ${ENDINGS[d.end!]}. ${d.why}${d.reopen ? ` Worth another look if: ${d.reopen}` : ""}`).join("\n")}\n` : "";
 
@@ -71,6 +83,7 @@ export function loadHuntPrompts(folder: string): MakeHuntPrompt {
     return fill(folder, file, info.tag, {
       ask: hunt.ask || "Anything good. Pick the area yourself.",
       dir: info.dir,
+      aim: AIM_TEXT[hunt.aim],
       size: String(hunt.size),
       // Others may be running at the same time, on the same budget.
       tokens: Math.max(100_000, Math.round((hunt.budget - hunt.spent) / (job.role === "scout" || job.role === "field" ? 2 : AT_ONCE))).toLocaleString("en-US"),

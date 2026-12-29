@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { createCredit } from "./credit.ts";
 import { createHunter } from "./hunter.ts";
-import { answers, phaseOf, type Hunt } from "./hunt.ts";
+import { answers, huntSchema, newHunt, phaseOf, startSchema, type Hunt } from "./hunt.ts";
 import { openLibrary } from "./library.ts";
 import { LEVELS, type Choose } from "./models.ts";
 import { oddsAt } from "./odds.ts";
@@ -64,6 +64,23 @@ describe("odds", () => {
 });
 
 describe("finding problems", () => {
+  test("the slider decides what the Scout looks for, and asking for more keeps it", async () => {
+    const said: string[] = [];
+    const s = setup((role, prompt) => (role === "scout" ? (said.push(prompt), { problems: [] }) : guess(prompt)));
+    const app = s.open();
+    const easy = app.hunter.start({ ...solve, aim: 0 });
+    await app.hunter.settled(easy);
+    app.hunter.more(easy);
+    await app.hunter.settled(easy);
+    for (const input of [{ ...solve, aim: 4 }, solve]) await app.hunter.settled(app.hunter.start(input));
+    expect(said.map((p) => [p.includes("last pieces"), p.includes("working mathematicians would care about")])).toEqual([[true, false], [true, false], [false, true], [false, false]]);
+    expect(said.join()).not.toMatch(/undefined|\{\{/);
+    expect(() => app.hunter.start({ ...solve, aim: 9 })).toThrow();
+  });
+  test("hunts saved before the slider open as a mix", () => {
+    const { aim: _aim, ...old } = newHunt("h1", startSchema.parse(solve), 0);
+    expect(huntSchema.parse(old).aim).toBe(2);
+  });
   test("cards get three separate guesses, and solved ones come off the board", async () => {
     const s = setup((role, prompt, n) => (role === "scout" ? { problems: [card("Grid"), card("Trees")] } : { guesses: guess(prompt, 40 + n).guesses.map((g) => ({ ...g, solved: g.id === "p2" && n === 2 ? "Smith, 2024" : null })) }));
     const app = s.open();

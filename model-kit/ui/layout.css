@@ -1,0 +1,13 @@
+/* Spacing and sizes only, so it sits well inside any design. */
+.mk-gap1 { margin-top: 4px; }
+.mk-gap2 { margin-top: 8px; }
+.mk-gap3 { margin-top: 12px; }
+.mk-gap4 { margin-top: 16px; }
+.mk-gap6 { margin-top: 24px; }
+.mk-stats { margin-bottom: 8px; }
+.mk-small { font-size: 13px; }
+.mk-tiny { font-size: 12px; }
+.mk-row { display: flex; gap: 8px; }
+.mk-table { width: 100%; }
+.mk-table :is(td, th) + :is(td, th) { padding-left: 12px; text-align: right; }
+.mk-table th:first-child { text-align: left; }

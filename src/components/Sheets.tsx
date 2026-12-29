@@ -1,5 +1,5 @@
 // TokenShare's sheets: starting a hunt, getting credit, your wins, and settings.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { StartHunt } from "../../backend/hunt.ts";
 import { spread } from "../../backend/odds.ts";
@@ -8,13 +8,13 @@ import {
   EFFORT_NAMES,
   LEVELS,
   LIGHT_UP_TO,
-  MODELS,
+  allModels,
   MODES,
   PROVIDERS,
   PROVIDER_NAMES,
+  type Provider,
   effortsFor,
   findModel,
-  providerOf,
   resolveEffort,
   type Effort,
   type Mode,
@@ -24,7 +24,9 @@ import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
 import { hostOf } from "../lib/words";
-import { BudgetSlider } from "./Budget";
+import { AimSlider, BudgetSlider } from "./Budget";
+import { ModelStats, ModelTable } from "../../model-kit/ui/Models";
+import { Plans } from "../../model-kit/ui/Plans";
 import { Options, Sheet } from "./ui";
 
 type Kind = "solve" | "papers" | "own";
@@ -41,6 +43,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [how, setHow] = useState<"sweep" | "deep">("sweep");
+  const [aim, setAim] = useState(1);
   const [size, setSize] = useState(40);
   const [promote, setPromote] = useState(0);
   const [part, setPart] = useState<"full" | "partial">("full");
@@ -59,7 +62,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
         const budget = millions * 1_000_000;
         const start: Start = own
           ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, size, promote: sweep ? promote * 1_000_000 : 0, budget } };
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -96,6 +99,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
+      {kind === "solve" && <AimSlider aim={aim} onChange={setAim} />}
       {own && (
         <>
           <span className="label">What would this be?</span>
@@ -138,6 +142,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
       <div className="mt-4">
         <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />
       </div>
+      <Plans />
       {problem && (
         <p className="blocked" role="alert">
           {problem}
@@ -338,41 +343,49 @@ export function SettingsSheet({ settings, onSave, onClose }: { settings: AppStat
         {picks && (
           <div className="model-rows">
             {JOBS.map(([role, label]) => {
-              const { model, effort } = picks[role];
+              const { provider, model, effort } = picks[role];
+              const efforts = effortsFor(model, provider);
               return (
-                <div key={role}>
-                  <span>{label}</span>
-                  <select
-                    aria-label={`${label}: model`}
-                    value={model}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      change(role, { provider: providerOf(next), model: next, effort: resolveEffort(next, effort) });
-                    }}
-                  >
-                    {!findModel(model) && <option value={model}>{model}</option>}
-                    {PROVIDERS.map((provider) => (
-                      <optgroup key={provider} label={PROVIDER_NAMES[provider]}>
-                        {MODELS.filter((m) => m.provider === provider).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <select aria-label={`${label}: effort`} value={resolveEffort(model, effort)} onChange={(event) => change(role, { effort: event.target.value as Effort })}>
-                    {effortsFor(model).map((value) => (
-                      <option key={value} value={value}>
-                        {EFFORT_NAMES[value]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Fragment key={role}>
+                  <div>
+                    <span>{label}</span>
+                    <select
+                      aria-label={`${label}: model`}
+                      value={`${provider}|${model}`}
+                      onChange={(event) => {
+                        const [from, next] = event.target.value.split("|") as [Provider, string];
+                        change(role, { provider: from, model: next, effort: resolveEffort(next, effort, from) });
+                      }}
+                    >
+                      {!findModel(model, provider) && <option value={`${provider}|${model}`}>{model}</option>}
+                      {PROVIDERS.map((from) => (
+                        <optgroup key={from} label={PROVIDER_NAMES[from]}>
+                          {allModels()
+                            .filter((m) => m.provider === from)
+                            .map((m) => (
+                              <option key={m.id} value={`${from}|${m.id}`}>
+                                {m.name}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <select aria-label={`${label}: effort`} disabled={!efforts.length} value={resolveEffort(model, effort, provider)} onChange={(event) => change(role, { effort: event.target.value as Effort })}>
+                      {!efforts.length && <option value={effort}>Standard</option>}
+                      {efforts.map((value) => (
+                        <option key={value} value={value}>
+                          {EFFORT_NAMES[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <ModelStats pick={picks[role]} />
+                </Fragment>
               );
             })}
           </div>
         )}
+        <ModelTable />
         <p className="muted mt-3 text-[13px]">Changes apply from each agent's next shift.</p>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>

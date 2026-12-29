@@ -32,7 +32,7 @@ It's for one person, new to math, who wants results for a portfolio. The people 
 
 ### Solve problems
 
-1. Start a hunt in your own words.
+1. Start a hunt in your own words, and slide between easy portfolio wins and impactful research. The slider only changes what the scouts look for, never how a win is checked or described.
 2. Scouts search for open problems, check that they're still unsolved, and read what others tried. They read History first.
 3. Proposals appear as cards. Partial steps and full solves sit side by side, clearly labelled.
 4. Set one budget, tick some cards and launch. Each one becomes a dive.

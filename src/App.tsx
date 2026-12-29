@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Plus, Settings, Trophy } from "lucide-react";
 import { phaseOf, PROMOTED, type Hunt } from "../backend/hunt.ts";
+import { setCatalog } from "../backend/models.ts";
 import type { Dive } from "../backend/types.ts";
 import { Looking, PaperSweep, Proposals, type HuntActions } from "./components/Proposals";
 import { CreditSheet, HuntForm, HuntSheet, SettingsSheet, WinsSheet, type Start } from "./components/Sheets";
 import { HistoryTile, LiveTile, NeedsTile, ProblemTile, type Need } from "./components/Tiles";
-import { SheetNoticeContext } from "./components/ui";
+import { PlansContext } from "../model-kit/ui/Plans";
+import { Sheet, SheetNoticeContext } from "./components/ui";
 import type { AppState, Commands } from "./lib/api";
 import { huntNeeds, huntStatus, needsYou } from "./lib/words";
 
@@ -69,6 +71,7 @@ export default function App() {
 
   if (!state) return error ? <p className="p-6">{error}</p> : null;
 
+  setCatalog(state.catalog);
   const { dives } = state;
   const hunts = state.hunts.filter((h) => !h.closed);
   const mine = dives.filter((d) => !d.huntId);
@@ -133,6 +136,7 @@ export default function App() {
 
   return (
     <SheetNoticeContext value={error}>
+      <PlansContext value={{ view: state.plans, save: async (next) => (await call("savePlans", next)).ok, Dialog: Sheet }}>
       <div className="app">
         <header className="bar">
           <h1>Math Harness</h1>
@@ -222,6 +226,7 @@ export default function App() {
           )}
         </div>
       </div>
+      </PlansContext>
     </SheetNoticeContext>
   );
 }

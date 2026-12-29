@@ -85,7 +85,7 @@ export function createT3(run: RunCommand, mcp: Mcp = createT3Mcp(run)): T3 {
       if (threadId) args = ["thread", "send", threadId, "-"];
       else {
         const option = optionFor(pick);
-        args = ["thread", "start", dir, "-", "--title", title, "--provider", pick.provider, "--model", pick.model, "--option", `${option.id}=${option.value}`];
+        args = ["thread", "start", dir, "-", "--title", title, "--provider", pick.provider, "--model", pick.model, ...(option ? ["--option", `${option.id}=${option.value}`] : [])];
       }
       return read(startedSchema, await ask([...args, "--json"], prompt));
     },

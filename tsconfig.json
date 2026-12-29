@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "backend", "electron", "test"]
+  "include": ["src", "backend", "model-kit", "electron", "test"]
 }

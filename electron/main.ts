@@ -12,6 +12,8 @@ import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
 import { countDive } from "../backend/meter.ts";
 import { choose, type Choose } from "../backend/models.ts";
+import { createModelKit } from "../model-kit/core/host.ts";
+import type { Meters } from "../model-kit/core/plans.ts";
 import { loadHuntPrompts, loadPrompts } from "../backend/prompts.ts";
 import { createRunner } from "../backend/runner.ts";
 import { findCloud, loadSettings, saveSettings, settingsSchema, T3_COMMAND } from "../backend/setup.ts";
@@ -38,7 +40,14 @@ async function start(): Promise<void> {
   let settings = loadSettings(home);
   let win: BrowserWindow | null = null;
   let problem: string | null = null;
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake });
+  // The demo shows made-up meters and leaves your files alone.
+  const pretend: Meters = {
+    claude: { windows: [{ id: "five_hour", kind: "session", usedPercent: 20 }] },
+    antigravity: { windows: [{ id: "gemini-weekly", kind: "weekly", usedPercent: 0 }] },
+  };
+  const readings = [0, 1].map((i) => ({ at: i + 1, limit: "five_hour", percent: i * 50, resetsAt: 600 }));
+  const kit = createModelKit(home, fake ? { meters: pretend, scan: { readings, spend: [{ at: 2, usd: 15, model: "demo" }] } } : undefined);
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state() });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
 
   const gh = command("gh");
@@ -119,6 +128,10 @@ async function start(): Promise<void> {
       settings = saveSettings(home, { ...settings, ...chosen.parse(args) });
       onChange();
     },
+    savePlans: (args) => {
+      kit.save(args);
+      onChange();
+    },
     open: (args) => {
       const { url } = z.object({ url: z.string() }).parse(args);
       if (!/^https?:\/\//.test(url) || !known(url)) throw new Error("That link isn't one of yours.");
@@ -155,6 +168,8 @@ async function start(): Promise<void> {
     win?.focus();
   });
   await win.loadFile(join(app.getAppPath(), "dist", "index.html"));
+  // Reading the logs takes a while, so nothing waits for it. The demo leaves your files alone.
+  if (!fake) (void kit.refresh(onChange), setInterval(() => void kit.refresh(onChange), 30 * 60_000));
   // Agents are told which repo to check with, so find it before they carry on.
   await connect();
   runner.resumeAll();

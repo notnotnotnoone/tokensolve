@@ -1,9 +1,13 @@
 // What the window and the engine say to each other.
 import type { Hunt, StartHunt } from "../../backend/hunt.ts";
-import type { Mode, Picks } from "../../backend/models.ts";
+import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
+import type { Mode, ModelInfo, Picks } from "../../backend/models.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
 export interface AppState {
+  plans: PlanView | null;
+  /** The models T3 lists. Empty when it hasn't been read. */
+  catalog: ModelInfo[];
   hunts: Hunt[];
   dives: Dive[];
   settings: { name: string; mode: Mode; models: Picks };
@@ -32,6 +36,7 @@ export type Commands = {
   publish: One;
   showFiles: One;
   saveSettings: AppState["settings"];
+  savePlans: PlanSettings;
   open: { url: string };
 };
 export type Reply = { ok: true; state: AppState; id?: string } | { ok: false; error: string };

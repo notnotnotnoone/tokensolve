@@ -14,6 +14,17 @@ export const GUESSES = 3;
 /** What a suspect gets when the sweep promotes it by itself. */
 export const PROMOTED = 4_000_000;
 
+/** What a search is after, from easy wins (0) to research that matters (4). */
+export const AIMS = [
+  { name: "Easy wins", about: "Problems that are nearly proved, with one piece missing. Small, but new and yours." },
+  { name: "Mostly easy", about: "Mainly problems with one piece missing, plus a few bigger ones." },
+  { name: "A mix", about: "Small steps and full solves side by side." },
+  { name: "Mostly ambitious", about: "Mainly results mathematicians would care about, plus a few easier ones." },
+  { name: "Real impact", about: "Results mathematicians would care about. Most tries will fail, and they cost more." },
+] as const;
+const MIX = 2;
+const aimSchema = z.number().int().min(0).max(AIMS.length - 1).default(MIX);
+
 const guessSchema = z.object({ wall: z.number(), p50: z.number(), p90: z.number() });
 
 const problemSchema = z.object({
@@ -65,6 +76,7 @@ export const huntSchema = z.object({
   name: z.string(),
   ask: z.string(),
   kind: z.enum(["solve", "deep", "sweep"]),
+  aim: aimSchema,
   /** Papers to look at in a sweep. */
   size: z.number(),
   /** Tokens a sweep may spend on suspects without asking. */
@@ -88,6 +100,7 @@ export type Hunt = z.infer<typeof huntSchema>;
 export const startSchema = z.object({
   ask: z.string().trim().max(5_000),
   kind: z.enum(["solve", "deep", "sweep"]),
+  aim: aimSchema,
   size: z.number().int().min(4).max(200).default(40),
   promote: z.number().min(0).max(100_000_000).default(0),
   budget: z.number().min(500_000).max(200_000_000),
