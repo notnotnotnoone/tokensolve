@@ -4,27 +4,22 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import type { RunCommand } from "./command.ts";
+import { LEVELS, MODES } from "./models.ts";
+import { pickSchema, type AnyRole } from "./types.ts";
 
 export const T3_COMMAND = join(homedir(), ".t3", "bin", "t3.cmd");
 
-const settingsSchema = z.object({
+/** Older settings files only had the model's name. */
+const savedPick = z.preprocess((saved) => (typeof saved === "string" ? { model: saved, effort: "medium" } : saved), pickSchema);
+const picksSchema = z.object(Object.fromEntries((Object.keys(LEVELS.balanced) as AnyRole[]).map((role) => [role, savedPick.default(LEVELS.balanced[role])])) as Record<AnyRole, z.ZodDefault<typeof savedPick>>);
+
+export const settingsSchema = z.object({
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).nullable().default(null),
   /** The name on your results. Empty until you fill it in. */
   name: z.string().trim().max(80).default(""),
-  models: z
-    .object({
-      translator: z.string().default("claude-sonnet-5-5"),
-      lead: z.string().default("claude-opus-5-6"),
-      oracle: z.string().default("claude-fable-5-2"),
-      referee: z.string().default("claude-opus-5-6"),
-      writer: z.string().default("claude-opus-5-6"),
-      scout: z.string().default("claude-opus-5-6"),
-      guesser: z.string().default("claude-opus-5-6"),
-      field: z.string().default("claude-sonnet-5-5"),
-      reader: z.string().default("claude-sonnet-5-5"),
-      rechecker: z.string().default("claude-opus-5-6"),
-    })
-    .prefault({}),
+  mode: z.enum(MODES).default("auto"),
+  /** Your own picks, used when the mode is "own". */
+  models: picksSchema.prefault({}),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

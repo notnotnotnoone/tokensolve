@@ -875,17 +875,18 @@
   .model-rows {
     display: grid;
     gap: 6px;
+    margin-top: 12px;
   }
 
-  .model-rows label {
-    display: flex;
+  .model-rows > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 112px 104px;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 6px;
   }
 
   .model-rows select {
-    width: 128px;
+    width: 100%;
     height: 32px;
     padding: 0 8px;
     border-radius: 9px;

@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, ExternalLink, LifeBuoy, X } from "lucide-react";
 import type { Hunt } from "../../backend/hunt.ts";
+import { EFFORT_NAMES, modelName } from "../../backend/models.ts";
 import type { Dive } from "../../backend/types.ts";
 import { compactTokens, elapsed, friendColor, YOUR_COLOR } from "../lib/model";
 import { ENDINGS, hostOf, KINDS, phaseText, plainly } from "../lib/words";
@@ -131,6 +132,11 @@ export function LiveTile({ running, focus, onFocus, onStop, onPick }: LiveProps)
       <h3 className="tried-title">Ideas tried</h3>
       <Ideas dive={dive} />
       <div className="reset still">
+        {dive.run?.pick && (
+          <Line label="Model">
+            {modelName(dive.run.pick.model)}, {EFFORT_NAMES[dive.run.pick.effort].toLowerCase()} effort
+          </Line>
+        )}
         <Line label="Tokens used">
           {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
         </Line>

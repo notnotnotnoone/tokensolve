@@ -5,7 +5,7 @@ The problem ({{kind}}):
 
 In one sentence: {{means}}
 
-{{feedback}}Work in this folder: {{dir}}
+{{takeover}}{{feedback}}Work in this folder: {{dir}}
 - `Statement.lean` holds the locked problem. Changing it does nothing, because the app checks against its own copy.
 - `Proof.lean` is yours. It must have the line `import Statement`, and it must end with `theorem Dive.main : Dive.Target`.
 - `notes.md` is yours too. Keep it good enough that someone else could take over.

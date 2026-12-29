@@ -11,9 +11,10 @@ import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
 import { countDive } from "../backend/meter.ts";
+import { choose, type Choose } from "../backend/models.ts";
 import { loadHuntPrompts, loadPrompts } from "../backend/prompts.ts";
 import { createRunner } from "../backend/runner.ts";
-import { findCloud, loadSettings, saveSettings, T3_COMMAND } from "../backend/setup.ts";
+import { findCloud, loadSettings, saveSettings, settingsSchema, T3_COMMAND } from "../backend/setup.ts";
 import { createShifts } from "../backend/shifts.ts";
 import { createT3 } from "../backend/t3.ts";
 import { launchSchema } from "../backend/types.ts";
@@ -28,7 +29,7 @@ const one = z.object({ id: z.string() });
 const tokens = z.number().positive().max(200_000_000);
 const funding = one.extend({ tokens });
 const cards = funding.extend({ items: z.array(z.string()).min(1).max(20) });
-const naming = z.object({ name: z.string().trim().max(80), models: z.record(z.string(), z.string().regex(/^[\w.-]{1,80}$/, "That model name doesn't look right")) });
+const chosen = settingsSchema.omit({ repo: true });
 
 async function start(): Promise<void> {
   const library = openLibrary(home);
@@ -37,7 +38,7 @@ async function start(): Promise<void> {
   let settings = loadSettings(home);
   let win: BrowserWindow | null = null;
   let problem: string | null = null;
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, models: settings.models }, problem, demo: fake });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
 
   const gh = command("gh");
@@ -76,12 +77,12 @@ async function start(): Promise<void> {
   const prompts = join(app.getAppPath(), "prompts");
   const prompt = loadPrompts(prompts);
   const shifts = createShifts(world.t3, divesDir, world.sleep);
-  const shared = { library, divesDir, shifts, count: world.count, now: Date.now, onChange };
-  // Changed in place, so a new choice applies from the next shift.
-  const models = settings.models;
-  const runner = createRunner({ ...shared, prompt, models, lean: world.lean, checkCommand: world.checkCommand, sleep: world.sleep });
-  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), models, launch: runner.launch });
-  const credit = createCredit({ ...shared, prompt, gh: world.gh, model: () => models.writer, name: () => settings.name });
+  // Read each time, so a new choice applies from the next shift.
+  const pick: Choose = (role, situation) => choose(settings, role, situation);
+  const shared = { library, divesDir, shifts, count: world.count, now: Date.now, choose: pick, onChange };
+  const runner = createRunner({ ...shared, prompt, lean: world.lean, checkCommand: world.checkCommand, sleep: world.sleep });
+  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), launch: runner.launch });
+  const credit = createCredit({ ...shared, prompt, gh: world.gh, name: () => settings.name });
 
   const known = (url: string) =>
     url.startsWith("https://app.t3.codes/") ||
@@ -115,9 +116,7 @@ async function start(): Promise<void> {
     publish: (args) => credit.publish(one.parse(args).id),
     showFiles: (args) => void shell.openPath(credit.pack(one.parse(args).id)),
     saveSettings: (args) => {
-      const next = naming.parse(args);
-      settings = saveSettings(home, { ...settings, name: next.name, models: { ...models, ...next.models } });
-      Object.assign(models, settings.models);
+      settings = saveSettings(home, { ...settings, ...chosen.parse(args) });
       onChange();
     },
     open: (args) => {

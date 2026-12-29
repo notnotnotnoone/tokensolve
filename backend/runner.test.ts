@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import type { Lean } from "./lean.ts";
 import { openLibrary } from "./library.ts";
+import { choose, LEVELS } from "./models.ts";
 import { loadPrompts, readAnswer } from "./prompts.ts";
 import { createRunner } from "./runner.ts";
 import { createShifts } from "./shifts.ts";
@@ -37,7 +38,7 @@ function setup(script: Script, lean: Lean = fakeLean()) {
       lean,
       count: fake.count,
       prompt,
-      models: { translator: "a", lead: "b", oracle: "c", referee: "d" },
+      choose: (role, situation) => choose({ mode: "auto", models: LEVELS.balanced }, role, situation),
       checkCommand: (dir) => `check ${dir}`,
       sleep,
       now: () => 1_700_000_000_000 + sleeps.length,
@@ -93,6 +94,12 @@ test("the Oracle is asked once and the Lead is told", async () => {
   expect(roles(s)).toEqual(["translator", "referee", "lead", "oracle", "lead"]);
   expect(s.world.begun[3].prompt).toContain("How do I start?");
   expect(s.world.begun[4].prompt).toContain("Read `oracle.md` first");
+  // Auto steps up after the lifeline, so a stronger Lead takes over in a new thread.
+  const [first, second] = [s.world.begun[2], s.world.begun[4]];
+  expect([first.pick, second.pick]).toEqual([LEVELS.balanced.lead, LEVELS.strongest.lead]);
+  expect(second.threadId).not.toBe(first.threadId);
+  expect(first.prompt).not.toContain("Another Lead worked on this");
+  expect(second.prompt).toContain("Another Lead worked on this");
   expect(app.get(id).end).toBe("hard_wall");
 });
 
@@ -114,7 +121,7 @@ test("reopening after a send whose id was never saved finds it by its tag", asyn
   const id = app.runner.launch(input);
   await until(() => app.get(id).run?.runId != null);
   const dive = app.get(id);
-  openLibrary(home).save({ ...dive, run: { ...dive.run!, threadId: null, runId: null } });
+  openLibrary(home).save({ ...dive, run: { ...dive.run!, threadId: null, runId: null, pick: null } });
   const second = s.open();
   second.runner.resumeAll();
   await second.runner.settled(id);
@@ -125,7 +132,7 @@ test("reopening after a send whose id was never saved finds it by its tag", asyn
 test("reopening before anything was sent sends it", async () => {
   const s = setup({});
   const dive = newDive("x1", input, 1);
-  openLibrary(home).save({ ...dive, shift: 1, run: { role: "translator", shift: 1, tag: "[dive:x1 role:translator shift:1]", threadId: null, runId: null } });
+  openLibrary(home).save({ ...dive, shift: 1, run: { role: "translator", shift: 1, tag: "[dive:x1 role:translator shift:1]", threadId: null, runId: null, pick: null } });
   const app = s.open();
   app.runner.resumeAll();
   await app.runner.settled("x1");

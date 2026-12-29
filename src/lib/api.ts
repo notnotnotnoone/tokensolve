@@ -1,11 +1,12 @@
 // What the window and the engine say to each other.
 import type { Hunt, StartHunt } from "../../backend/hunt.ts";
-import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
+import type { Mode, Picks } from "../../backend/models.ts";
+import type { Dive, Launch } from "../../backend/types.ts";
 
 export interface AppState {
   hunts: Hunt[];
   dives: Dive[];
-  settings: { name: string; models: Record<AnyRole, string> };
+  settings: { name: string; mode: Mode; models: Picks };
   /** Why nothing can be launched, if something's missing. */
   problem: string | null;
   demo: boolean;

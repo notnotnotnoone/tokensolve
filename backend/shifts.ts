@@ -1,4 +1,5 @@
 // Sends one shift to T3 and waits for it. Dives and hunts both work through this.
+import type { Pick } from "./models.ts";
 import { T3Error, type Started, type T3 } from "./t3.ts";
 
 const LOOK_MS = 5_000;
@@ -15,7 +16,7 @@ export interface Outgoing {
   tag: string;
   prompt: string;
   title: string;
-  model: string;
+  pick: Pick;
   /** Carry on in this thread instead of a new one. */
   threadId: string | null;
   /** The app closed around the time this was sent, so it may already be out there. */
@@ -62,7 +63,7 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
       }),
 
     /** Waits until the shift ends, or until the agent asks you something. */
-    async finish(owner: Owner, started: Started, tag: string, onLink: (link: string) => void): Promise<{ seen: "waiting" | "failed" | "done"; why: string }> {
+    async finish(owner: Owner, started: Started, tag: string, pick: Pick, onLink: (link: string) => void): Promise<{ seen: "waiting" | "failed" | "done"; why: string }> {
       for (;;) {
         const { seen, link, why } = await patiently(owner, () => t3.look(started));
         if (link) onLink(link);
@@ -73,7 +74,7 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
           if ((await patiently(owner, () => t3.look(started))).seen === "limit") {
             const { threadId } = started;
             const prompt = `${tag}\nYou were cut off by a usage limit. Carry on with this shift where you left off, and finish it the way you were asked to.`;
-            await patiently(owner, () => t3.begin({ dir, threadId, prompt, title: "", model: "" }));
+            await patiently(owner, () => t3.begin({ dir, threadId, prompt, title: "", pick }));
           }
           continue;
         }

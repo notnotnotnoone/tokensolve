@@ -14,6 +14,8 @@ export interface PromptInfo {
   history: Dive[];
   /** Command an agent can run to have its files checked. */
   checkCommand: string;
+  /** Someone else led this before, in another thread. */
+  takeover?: boolean;
 }
 export type MakePrompt = (role: Role | "writer", dive: Dive, info: PromptInfo) => string;
 
@@ -49,6 +51,7 @@ export function loadPrompts(folder: string): MakePrompt {
       question: dive.reports.at(-1)?.question ?? dive.reports.at(-1)?.why ?? "What would you try?",
       lifeline: dive.lifelineUsed ? "The one lifeline is used, so this ends the attempt." : "You get one lifeline: a fresh expert answers your question.",
       oracle: oracle ? "\nThe Oracle answered your question. Read `oracle.md` first.\n" : "",
+      takeover: info.takeover ? "Another Lead worked on this before you. Start with `notes.md` and `Proof.lean` in the folder below.\n\n" : "",
       history: pastOf(past, "Earlier problems, so nothing gets tried twice:"),
       source: dive.source || "The user typed it in.",
       check: `To check your Lean, run this in a shell:\n${info.checkCommand}\nLean isn't installed here, so it runs on another computer. It takes about 5 minutes and the free time is limited, so check several things at once.`,

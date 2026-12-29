@@ -1,11 +1,14 @@
 // The shapes every part shares.
 import { z } from "zod";
 import type { HuntRole } from "./hunt.ts";
+import { EFFORTS } from "./models.ts";
 
 export const ROLES = ["translator", "lead", "oracle", "referee"] as const;
 export type Role = (typeof ROLES)[number];
 /** Everyone who needs a model picked for them. */
 export type AnyRole = Role | HuntRole | "writer";
+
+export const pickSchema = z.object({ model: z.string().regex(/^[\w.-]{1,80}$/, "That model name doesn't look right"), effort: z.enum(EFFORTS) });
 
 /** What the Lead writes at the end of every shift. */
 export const reportSchema = z.object({
@@ -71,9 +74,11 @@ export const diveSchema = z.object({
   /** Where to pick up after Fund or Try again. */
   later: z.object({ phase: phaseSchema, todo: actionSchema }).nullable(),
   /** The shift that was sent, or was about to be. */
-  run: z.object({ role: z.enum(ROLES), shift: z.number(), tag: z.string(), threadId: z.string().nullable(), runId: z.string().nullable() }).nullable(),
+  run: z.object({ role: z.enum(ROLES), shift: z.number(), tag: z.string(), threadId: z.string().nullable(), runId: z.string().nullable(), pick: pickSchema.nullable().default(null) }).nullable(),
   shift: z.number(),
   leadThread: z.string().nullable(),
+  /** What that thread runs on. */
+  leadPick: pickSchema.nullable().default(null),
   /** T3 link to the thread worth looking at. */
   link: z.string().nullable(),
   /** The locked problem. Proofs are only ever checked against this copy. */
@@ -132,6 +137,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
     run: null,
     shift: 0,
     leadThread: null,
+    leadPick: null,
     link: null,
     statement: null,
     means: "",

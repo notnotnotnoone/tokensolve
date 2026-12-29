@@ -26,7 +26,7 @@ Point a swarm at unsolved math and get proofs that a computer has checked. The u
 - Out of time parks the work, and the user picks Fund or Bury. Everything that ends goes to one shared History.
 - A win means Lean accepts it and a fresh referee agrees. Nothing is sent to anyone until the user presses send.
 - **Credit:** wins get written up, published to the user's public `math-results` repo on request, and sent by the user. AI involvement is always stated.
-- No static rules such as loop detectors. Quota and model routing belong to the user's other app.
+- No static rules such as loop detectors. Quota belongs to the user's other app. Auto picks models by budget and failed tries, never by quota.
 - Lean runs on GitHub Actions in the user's own private repo. That repo is the only place proofs go before the user presses send.
 
 ## Unproven

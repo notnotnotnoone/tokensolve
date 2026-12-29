@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { StartHunt } from "../../backend/hunt.ts";
 import { spread } from "../../backend/odds.ts";
+import { BALANCED_UP_TO, EFFORT_NAMES, EFFORTS, LEVELS, LIGHT_UP_TO, MODELS, MODES, type Effort, type Mode, type Pick } from "../../backend/models.ts";
 import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
@@ -270,13 +271,14 @@ export function WinsSheet({ dives, onPick, onClose }: { dives: Dive[]; onPick: (
   );
 }
 
-const MODELS = [
-  ["claude-fable-5-2", "Fable 5.2"],
-  ["claude-opus-5-6", "Opus 5.6"],
-  ["claude-opus-5-5", "Opus 5.5"],
-  ["claude-sonnet-5-5", "Sonnet 5.5"],
-  ["claude-haiku-5-5", "Haiku 5.5"],
-];
+const MODE_NAMES: Record<Mode, string> = { auto: "Auto", light: "Light", balanced: "Balanced", strongest: "Strongest", own: "My own" };
+const MODE_ABOUT: Record<Mode, string> = {
+  auto: `Goes by the budget: Light up to ${compactTokens(LIGHT_UP_TO)}, Balanced up to ${compactTokens(BALANCED_UP_TO)}, Strongest above that. Most jobs move up a level after a failed try. The proof moves up once the lifeline is used.`,
+  light: "Makes tokens go furthest. The judges stay on Opus.",
+  balanced: "Strong where it counts, cheaper for the simple jobs.",
+  strongest: "The best model for the hard jobs. It uses up your plan the fastest.",
+  own: "Pick the model and effort for each job.",
+};
 const JOBS: [AnyRole, string][] = [
   ["lead", "Works on the proof"],
   ["oracle", "Helps when it's stuck"],
@@ -292,36 +294,59 @@ const JOBS: [AnyRole, string][] = [
 
 export function SettingsSheet({ settings, onSave, onClose }: { settings: AppState["settings"]; onSave: (settings: AppState["settings"]) => Promise<boolean>; onClose: () => void }) {
   const [name, setName] = useState(settings.name);
-  const [models, setModels] = useState(settings.models);
+  const [mode, setMode] = useState(settings.mode);
+  const [own, setOwn] = useState(settings.models);
+  const picks = mode === "own" ? own : mode === "auto" ? null : LEVELS[mode];
+  /** Changing one row of a ready-made set turns it into your own, starting from that set. */
+  const change = (role: AnyRole, over: Partial<Pick>) => {
+    if (!picks) return;
+    setOwn({ ...picks, [role]: { ...picks[role], ...over } });
+    setMode("own");
+  };
   return (
     <Sheet title="Settings" small onClose={onClose}>
       <h2>Settings</h2>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void onSave({ name, models }).then((ok) => ok && onClose());
+          void onSave({ name, mode, models: own }).then((ok) => ok && onClose());
         }}
       >
         <label className="label" htmlFor="your-name">
           Your name on results
         </label>
         <input id="your-name" className="field" data-first maxLength={80} placeholder="How you want to be credited" value={name} onChange={(event) => setName(event.target.value)} />
-        <h3>Which model does what</h3>
-        <div className="model-rows">
-          {JOBS.map(([role, label]) => (
-            <label key={role}>
-              <span>{label}</span>
-              <select value={models[role]} onChange={(event) => setModels({ ...models, [role]: event.target.value })}>
-                {!MODELS.some(([id]) => id === models[role]) && <option value={models[role]}>{models[role]}</option>}
-                {MODELS.map(([id, title]) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+        <h3>Models</h3>
+        <Options label="Models" value={mode} onChange={setMode} options={MODES.map((value) => ({ value, label: MODE_NAMES[value] }))} />
+        <p className="muted mt-2 text-[13px]">{MODE_ABOUT[mode]}</p>
+        {picks && (
+          <div className="model-rows">
+            {JOBS.map(([role, label]) => {
+              const { model, effort } = picks[role];
+              return (
+                <div key={role}>
+                  <span>{label}</span>
+                  <select aria-label={`${label}: model`} value={model} onChange={(event) => change(role, { model: event.target.value })}>
+                    {!MODELS.some(([id]) => id === model) && <option value={model}>{model}</option>}
+                    {MODELS.map(([id, title]) => (
+                      <option key={id} value={id}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                  <select aria-label={`${label}: effort`} value={effort} onChange={(event) => change(role, { effort: event.target.value as Effort })}>
+                    {EFFORTS.map((value) => (
+                      <option key={value} value={value}>
+                        {EFFORT_NAMES[value]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="muted mt-3 text-[13px]">Changes apply from each agent's next shift.</p>
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
             Cancel

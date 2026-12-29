@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { RunCommand } from "./command.ts";
 import type { Library } from "./library.ts";
+import type { Choose } from "./models.ts";
 import { LEAN_VERSION, readAnswer, type MakePrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { Credit, Dive } from "./types.ts";
@@ -43,7 +44,7 @@ export interface CreditParts {
   shifts: Shifts;
   prompt: MakePrompt;
   count: (id: string) => Promise<number>;
-  model: () => string;
+  choose: Choose;
   /** The name you want on your results. */
   name: () => string;
   gh: RunCommand;
@@ -68,6 +69,7 @@ export function createCredit(parts: CreditParts) {
     const dir = folder(id);
     const tag = `[dive:${id} role:writer shift:${shift}]`;
     const owner: Owner = { waitingOn: () => library.get(id)!.waitingOn, wait: (waitingOn) => change(id, {}, { waitingOn }) };
+    const pick = parts.choose("writer", { budget: dive.budget, harder: false });
     const fail = (why: string) => change(id, { state: "failed", run: null, why }, { waitingOn: null });
     try {
       let started = run;
@@ -77,10 +79,10 @@ export function createCredit(parts: CreditParts) {
         writeFileSync(join(dir, "Statement.lean"), dive.statement!);
         writeFileSync(join(dir, "Proof.lean"), readFileSync(join(parts.divesDir, id, "Checked.lean")));
         const prompt = parts.prompt("writer", dive, { dir, shift, tag, history: [], checkCommand: "" });
-        started = await shifts.send(owner, { tag, prompt, title: `${dive.name}: writer`, model: parts.model(), threadId: null, maybeSent: reopened });
+        started = await shifts.send(owner, { tag, prompt, title: `${dive.name}: writer`, pick, threadId: null, maybeSent: reopened });
         change(id, { run: { threadId: started.threadId, runId: started.runId } });
       }
-      const { seen, why } = await shifts.finish(owner, started, tag, () => {});
+      const { seen, why } = await shifts.finish(owner, started, tag, pick, () => {});
       const spent = await parts.count(id);
       change(id, {}, { spent: Math.max(spent, library.get(id)!.spent) });
       if (seen === "waiting") return fail("The agent asked a question instead of finishing. Try again.");

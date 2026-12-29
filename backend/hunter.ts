@@ -1,8 +1,9 @@
 // Runs hunts: sends the scouts and readers, reads their answers, and saves after each step.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { answers, askOf, failed, finished, fund, gapIn, more, newHunt, PROMOTED, retry, startSchema, stop, toPromote, type Answer, type Hunt, type HuntRole, type Job, type StartHunt } from "./hunt.ts";
+import { answers, askOf, failed, finished, fund, gapIn, more, newHunt, PROMOTED, retry, startSchema, stop, toPromote, type Answer, type Hunt, type Job, type StartHunt } from "./hunt.ts";
 import type { Library } from "./library.ts";
+import type { Choose } from "./models.ts";
 import { readAnswer, type MakeHuntPrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { DiveOrigin, Launch } from "./types.ts";
@@ -13,7 +14,7 @@ export interface HunterParts {
   shifts: Shifts;
   count: (id: string) => Promise<number>;
   prompt: MakeHuntPrompt;
-  models: Record<HuntRole, string>;
+  choose: Choose;
   launch: (input: Launch, origin: DiveOrigin) => string;
   now: () => number;
   onChange: () => void;
@@ -40,16 +41,17 @@ export function createHunter(parts: HunterParts) {
     const dir = join(parts.divesDir, `${id}-${shift}`);
     const owner: Owner = { waitingOn: () => library.hunt(id)?.waitingOn ?? null, wait: (waitingOn) => void change(id, (h) => ({ ...h, waitingOn })) };
     const hunt = library.hunt(id)!;
+    const pick = parts.choose(role, { budget: hunt.budget, harder: job.tries > 0 });
     try {
       let started = job.run;
       if (!started) {
         mkdirSync(dir, { recursive: true });
         const prompt = parts.prompt(hunt, job, { dir, tag, history: library.history() });
-        started = await shifts.send(owner, { tag, prompt, title: `${hunt.name}: ${role}`, model: parts.models[role], threadId: null, maybeSent: reopened });
+        started = await shifts.send(owner, { tag, prompt, title: `${hunt.name}: ${role}`, pick, threadId: null, maybeSent: reopened });
         setJob(id, shift, { run: { threadId: started.threadId, runId: started.runId } });
       }
       for (;;) {
-        const { seen, why } = await shifts.finish(owner, started, tag, (link) => library.hunt(id)!.link !== link && change(id, (h) => ({ ...h, link })));
+        const { seen, why } = await shifts.finish(owner, started, tag, pick, (link) => library.hunt(id)!.link !== link && change(id, (h) => ({ ...h, link })));
         if (seen === "failed") return (h) => failed(h, shift, why);
         if (seen === "done") break;
         const asking = seen === "waiting";

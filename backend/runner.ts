@@ -5,6 +5,7 @@ import { z } from "zod";
 import { next, type Event } from "./engine.ts";
 import type { Lean } from "./lean.ts";
 import type { Library } from "./library.ts";
+import { samePick, type Choose } from "./models.ts";
 import { readAnswer, type MakePrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { Started } from "./t3.ts";
@@ -17,7 +18,7 @@ export interface RunnerParts {
   lean: Lean;
   count: (diveId: string) => Promise<number>;
   prompt: MakePrompt;
-  models: Record<Role, string>;
+  choose: Choose;
   checkCommand: (dir: string) => string;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -63,27 +64,35 @@ export function createRunner(parts: RunnerParts) {
     return dir;
   }
 
+  /** The Lead only moves up after the lifeline. Swapping it for every slip would throw away what it knows. */
+  const pickFor = (dive: Dive, role: Role) => parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0 });
+
   async function sendShift(id: string, role: Role): Promise<Started> {
     let dive = library.get(id)!;
     const reopened = dive.run !== null;
     if (dive.run?.threadId && dive.run.runId) return { threadId: dive.run.threadId, runId: dive.run.runId };
     if (!dive.run) {
       const shift = dive.shift + 1;
-      dive = change(id, (d) => ({ ...d, shift, run: { role, shift, tag: `[dive:${id} role:${role} shift:${shift}]`, threadId: null, runId: null } }));
+      const pick = pickFor(dive, role);
+      dive = change(id, (d) => ({ ...d, shift, run: { role, shift, tag: `[dive:${id} role:${role} shift:${shift}]`, threadId: null, runId: null, pick } }));
       prepare(dive, role);
     }
     const run = dive.run!;
+    const pick = run.pick ?? pickFor(dive, role);
+    // T3 can't switch the model of a thread, so a different pick means a new Lead who takes over from the notes.
+    const thread = role === "lead" && (!dive.leadPick || samePick(dive.leadPick, pick)) ? dive.leadThread : null;
+    const takeover = role === "lead" && dive.leadThread !== null && !thread;
     const dir = role === "referee" ? refereeFolder(id) : folder(id);
-    const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir) });
+    const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir), takeover });
     const started = await shifts.send(ownerOf(id), {
       tag: run.tag,
       prompt,
       title: `${dive.name}: ${role}`,
-      model: parts.models[role],
-      threadId: role === "lead" ? dive.leadThread : null,
+      pick,
+      threadId: thread,
       maybeSent: reopened,
     });
-    change(id, (d) => ({ ...d, run: { ...run, ...started }, leadThread: role === "lead" ? started.threadId : d.leadThread }));
+    change(id, (d) => ({ ...d, run: { ...run, ...started }, ...(role === "lead" ? { leadThread: started.threadId, leadPick: pick } : {}) }));
     return started;
   }
 
@@ -91,7 +100,7 @@ export function createRunner(parts: RunnerParts) {
     let started: Started;
     try {
       started = await sendShift(id, role);
-      const { seen, why } = await shifts.finish(ownerOf(id), started, library.get(id)!.run!.tag, (link) => library.get(id)!.link !== link && change(id, (d) => ({ ...d, link })));
+      const { seen, why } = await shifts.finish(ownerOf(id), started, library.get(id)!.run!.tag, library.get(id)!.run!.pick ?? pickFor(library.get(id)!, role), (link) => library.get(id)!.link !== link && change(id, (d) => ({ ...d, link })));
       if (seen === "waiting") return { type: "waiting", role };
       if (seen === "failed") return await counted(id, { type: "bad_report", role, why });
     } catch (error) {

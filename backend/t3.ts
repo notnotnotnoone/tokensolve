@@ -1,6 +1,7 @@
 // The only code that talks to T3 Code.
 import { z } from "zod";
 import type { RunCommand } from "./command.ts";
+import type { Pick } from "./models.ts";
 
 export type Seen = "running" | "waiting" | "done" | "failed" | "limit";
 export interface Started {
@@ -12,7 +13,8 @@ export interface Shift {
   threadId: string | null;
   prompt: string;
   title: string;
-  model: string;
+  /** Only for a new thread. T3 can't change it afterwards. */
+  pick: Pick;
 }
 export interface T3 {
   ensureProject(dir: string, title: string): Promise<void>;
@@ -75,8 +77,8 @@ export function createT3(run: RunCommand): T3 {
         if (!(error instanceof T3Error && /already|exists as/i.test(error.message))) throw error;
       }
     },
-    async begin({ dir, threadId, prompt, title, model }) {
-      const args = threadId ? ["thread", "send", threadId, "-"] : ["thread", "start", dir, "-", "--title", title, "--provider", "claudeAgent", "--model", model];
+    async begin({ dir, threadId, prompt, title, pick }) {
+      const args = threadId ? ["thread", "send", threadId, "-"] : ["thread", "start", dir, "-", "--title", title, "--provider", "claudeAgent", "--model", pick.model, "--option", `effort=${pick.effort}`];
       return read(startedSchema, await ask([...args, "--json"], prompt));
     },
     async look({ threadId }) {

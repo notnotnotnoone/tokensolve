@@ -136,7 +136,7 @@ Codex isn't proven yet. If its logs can't be counted, Codex dives use budgets in
 | Library | Saves hunts, dives, guesses and History |
 | Prompts | Plain text files, one per agent role |
 
-It's built the way TokenShare is: Electron, React and TypeScript, with one shared list of messages between the board and the engine. Which model fills each role is a setting. Your other app still handles quota.
+It's built the way TokenShare is: Electron, React and TypeScript, with one shared list of messages between the board and the engine. Which model fills each role, and how hard it thinks, is a setting. Auto picks by budget and steps up after a failed try. Only Claude models are offered, because the app can't count tokens for others. Your other app still handles quota.
 
 ### Files
 

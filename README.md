@@ -17,11 +17,13 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 1. **Solve problems:** a scout finds open problems, and three others separately guess the odds. You pick cards and set a budget.
 2. **Disprove papers:** sweep many papers for false claims, or get a short list to dig into.
 3. **Every win needs two yeses:** Lean accepts the proof, and a fresh Referee agrees it answers the problem.
-4. **Credit:** an agent checks it's still new and writes it up. You publish it to a public `math-results` repo and send the message yourself. It always says AI did the math.
+4. **Models:** Auto picks a model and effort for each job by budget, and steps up when a try fails. Settings also has three ready-made sets, or you pick each one.
+5. **Credit:** an agent checks it's still new and writes it up. You publish it to a public `math-results` repo and send the message yourself. It always says AI did the math.
 
 ## Where things are
 
 - `backend/hunt.ts` decides what a search does next, and `backend/engine.ts` does that for one problem. `hunter.ts` and `runner.ts` carry it out
+- `backend/models.ts`: which model does which job, and Auto's rules
 - `backend/credit.ts`: write-ups and publishing
 - `prompts/`: what each agent is told
 - `lean/`: the checker. `sh scripts/push-lean.sh` sends it to your private GitHub repo

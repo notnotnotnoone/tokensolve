@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Lean, ProofCheck, Verdict } from "./lean.ts";
+import type { Pick } from "./models.ts";
 import { T3Error, type Seen, type T3 } from "./t3.ts";
 import type { AnyRole, Report } from "./types.ts";
 
@@ -24,7 +25,7 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
   const pending = new Map<string, number>();
   const cut = new Set<string>();
   const world = {
-    begun: [] as { role: AnyRole; prompt: string; threadId: string }[],
+    begun: [] as { role: AnyRole; prompt: string; threadId: string; pick: Pick }[],
     /** Set these to make T3 misbehave. */
     closed: 0,
     loseNextAnswer: false,
@@ -76,14 +77,14 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
     async ensureProject() {
       awake();
     },
-    async begin({ threadId, prompt }) {
+    async begin({ threadId, prompt, pick }) {
       awake();
       const [tag, id, role, shift] = DIVE.exec(prompt)!;
       const thread = threads.find((t) => t.threadId === threadId) ?? { threadId: `t${threads.length + 1}`, tags: [] };
       if (!threads.includes(thread)) threads.push(thread);
       const runId = `r${world.begun.length + 1}`;
       thread.tags.push({ tag, runId });
-      world.begun.push({ role: role as AnyRole, prompt, threadId: thread.threadId });
+      world.begun.push({ role: role as AnyRole, prompt, threadId: thread.threadId, pick });
       pending.set(runId, looks);
       if (world.limited > 0) {
         world.limited--;

@@ -71,6 +71,11 @@ check("launched cards leave the board", (await page.locator(".proposal").count()
 await button("Settings", true).click();
 await page.fill("#your-name", "Sam Example");
 await shot("5-settings");
+await button("Strongest", true).click();
+await page.getByLabel("Reads papers: effort").selectOption("low");
+check("changing a job makes the set your own", (await button("My own", true).getAttribute("aria-pressed")) === "true");
+check("the rest of the set is kept", (await page.getByLabel("Works on the proof: model").inputValue()) === "claude-fable-5-2");
+await shot("5-settings-own");
 await button("Save", true).click();
 await page.locator(".history .cover", { hasText: "Grid coloring" }).click();
 await wait("Lean accepted the proof, and the Referee agreed.");

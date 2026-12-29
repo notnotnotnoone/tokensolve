@@ -7,7 +7,7 @@ const thread = (over = {}) => ({ threadId: "t", title: "x", link: "[x](t3)", sta
 const shown = (over = {}, more = {}) => ok({ thread: thread(over), messages: [], error: null, ...more });
 const run = { threadId: "t", runId: "r1" };
 const looking = async (answer: Result) => (await createT3(async () => answer).look(run)).seen;
-const shift = { dir: "C:\\d", threadId: null, prompt: 'a "b" 50%\nc', title: "T", model: "m" };
+const shift = { dir: "C:\\d", threadId: null, prompt: 'a "b" 50%\nc', title: "T", pick: { model: "m", effort: "high" as const } };
 
 test("sends the prompt through stdin, never as an argument", async () => {
   const calls: [string[], string | undefined][] = [];
@@ -15,6 +15,7 @@ test("sends the prompt through stdin, never as an argument", async () => {
   expect(await t3.begin(shift)).toEqual(run);
   expect(calls[0][0]).toContain("-");
   expect(calls[0][0].join(" ")).not.toContain("50%");
+  expect(calls[0][0].join(" ")).toContain("--provider claudeAgent --model m --option effort=high");
   expect(calls[0][1]).toBe(shift.prompt);
 });
 test("reads each state of a thread", async () => {
