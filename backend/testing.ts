@@ -22,12 +22,15 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
   const spent = new Map<string, number>();
   const counts = new Map<string, number>();
   const pending = new Map<string, number>();
+  const cut = new Set<string>();
   const world = {
     begun: [] as { role: AnyRole; prompt: string; threadId: string }[],
     /** Set these to make T3 misbehave. */
     closed: 0,
     loseNextAnswer: false,
     asking: false,
+    /** Runs that get cut off by the plan's limit before doing anything. */
+    limited: 0,
     leftovers: 0,
   };
 
@@ -82,6 +85,12 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
       thread.tags.push({ tag, runId });
       world.begun.push({ role: role as AnyRole, prompt, threadId: thread.threadId });
       pending.set(runId, looks);
+      if (world.limited > 0) {
+        world.limited--;
+        cut.add(thread.threadId);
+        return { threadId: thread.threadId, runId };
+      }
+      cut.delete(thread.threadId);
       act(id, role as AnyRole, Number(shift), prompt);
       if (world.loseNextAnswer) {
         world.loseNextAnswer = false;
@@ -89,9 +98,10 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
       }
       return { threadId: thread.threadId, runId };
     },
-    async look({ runId }) {
+    async look({ threadId, runId }) {
       awake();
       const answer = (seen: Seen) => ({ seen, link: null, why: "" });
+      if (cut.has(threadId)) return answer("limit");
       if (world.asking) return answer("waiting");
       const left = pending.get(runId) ?? 0;
       if (left > 0) {

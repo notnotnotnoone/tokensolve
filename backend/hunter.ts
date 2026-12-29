@@ -49,7 +49,7 @@ export function createHunter(parts: HunterParts) {
         setJob(id, shift, { run: { threadId: started.threadId, runId: started.runId } });
       }
       for (;;) {
-        const { seen, why } = await shifts.finish(owner, started, (link) => library.hunt(id)!.link !== link && change(id, (h) => ({ ...h, link })));
+        const { seen, why } = await shifts.finish(owner, started, tag, (link) => library.hunt(id)!.link !== link && change(id, (h) => ({ ...h, link })));
         if (seen === "failed") return (h) => failed(h, shift, why);
         if (seen === "done") break;
         const asking = seen === "waiting";

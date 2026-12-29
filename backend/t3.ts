@@ -2,7 +2,7 @@
 import { z } from "zod";
 import type { RunCommand } from "./command.ts";
 
-export type Seen = "running" | "waiting" | "done" | "failed";
+export type Seen = "running" | "waiting" | "done" | "failed" | "limit";
 export interface Started {
   threadId: string;
   runId: string;
@@ -30,8 +30,8 @@ export class T3Error extends Error {
   }
 }
 
-/** T3's own wording for limits hasn't been seen yet, so this covers the usual ones. */
-const LIMIT = /usage limit|rate limit|limit reached|hit your limit/i;
+/** Claude says "You've hit your 5-hour limit", "session limit", "weekly limit" and so on. */
+const LIMIT = /usage limit|rate limit|limit reached|hit your (\S+ ){0,3}limit/i;
 
 const startedSchema = z.object({ threadId: z.string(), runId: z.string() });
 const threadSchema = z.object({
@@ -85,10 +85,12 @@ export function createT3(run: RunCommand): T3 {
       if (thread.pendingRequestCount > 0) return { seen: "waiting", link, why: "" };
       // A thread with leftovers can start itself again, so it isn't done yet.
       if (thread.activeRunId || thread.pendingBackgroundTasks.length || /running|queued|starting|pending/i.test(thread.status)) return { seen: "running", link, why: "" };
+      // The notice can also come as a short reply on a run that looks finished.
+      const last = messages.at(-1);
+      if (last?.role === "assistant" && last.text.length < 300 && LIMIT.test(last.text)) return { seen: "limit", link, why: last.text };
       if (error || thread.status !== "completed") {
         const why = typeof error === "string" ? error : error ? JSON.stringify(error) : `The thread ended as "${thread.status}".`;
-        if (LIMIT.test(why) || LIMIT.test(messages.at(-1)?.text ?? "")) throw new T3Error("limit", "Your plan's usage limit was reached.");
-        return { seen: "failed", link, why };
+        return { seen: LIMIT.test(why) ? "limit" : "failed", link, why };
       }
       return { seen: "done", link, why: "" };
     },

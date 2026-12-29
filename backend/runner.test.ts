@@ -167,6 +167,18 @@ test("T3 being closed pauses the dive without costing budget", async () => {
   expect(again.get(id)).toMatchObject({ end: "solved", waitingOn: null });
 });
 
+test("an agent cut off by the plan's limit is told to carry on in the same thread", async () => {
+  const s = setup({});
+  s.world.limited = 2;
+  const app = s.open();
+  const id = app.runner.launch(input);
+  await app.runner.settled(id);
+  expect(roles(s)).toEqual(["translator", "translator", "translator", "referee", "lead", "referee"]);
+  expect(new Set(s.world.begun.slice(0, 3).map((b) => b.threadId)).size).toBe(1);
+  expect(s.world.begun[1].prompt).toContain("Carry on with this shift");
+  expect(app.get(id)).toMatchObject({ end: "solved", waitingOn: null, spent: 400_000 });
+});
+
 test("an agent's question needs you, and carries on without a second send", async () => {
   const s = setup({});
   s.world.asking = true;

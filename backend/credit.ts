@@ -66,6 +66,7 @@ export function createCredit(parts: CreditParts) {
     const dive = library.get(id)!;
     const { shift, run } = dive.credit!;
     const dir = folder(id);
+    const tag = `[dive:${id} role:writer shift:${shift}]`;
     const owner: Owner = { waitingOn: () => library.get(id)!.waitingOn, wait: (waitingOn) => change(id, {}, { waitingOn }) };
     const fail = (why: string) => change(id, { state: "failed", run: null, why }, { waitingOn: null });
     try {
@@ -75,12 +76,11 @@ export function createCredit(parts: CreditParts) {
         if (!reopened) rmSync(join(dir, "answer.json"), { force: true });
         writeFileSync(join(dir, "Statement.lean"), dive.statement!);
         writeFileSync(join(dir, "Proof.lean"), readFileSync(join(parts.divesDir, id, "Checked.lean")));
-        const tag = `[dive:${id} role:writer shift:${shift}]`;
         const prompt = parts.prompt("writer", dive, { dir, shift, tag, history: [], checkCommand: "" });
         started = await shifts.send(owner, { tag, prompt, title: `${dive.name}: writer`, model: parts.model(), threadId: null, maybeSent: reopened });
         change(id, { run: { threadId: started.threadId, runId: started.runId } });
       }
-      const { seen, why } = await shifts.finish(owner, started, () => {});
+      const { seen, why } = await shifts.finish(owner, started, tag, () => {});
       const spent = await parts.count(id);
       change(id, {}, { spent: Math.max(spent, library.get(id)!.spent) });
       if (seen === "waiting") return fail("The agent asked a question instead of finishing. Try again.");

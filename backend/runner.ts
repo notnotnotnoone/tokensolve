@@ -91,7 +91,7 @@ export function createRunner(parts: RunnerParts) {
     let started: Started;
     try {
       started = await sendShift(id, role);
-      const { seen, why } = await shifts.finish(ownerOf(id), started, (link) => library.get(id)!.link !== link && change(id, (d) => ({ ...d, link })));
+      const { seen, why } = await shifts.finish(ownerOf(id), started, library.get(id)!.run!.tag, (link) => library.get(id)!.link !== link && change(id, (d) => ({ ...d, link })));
       if (seen === "waiting") return { type: "waiting", role };
       if (seen === "failed") return await counted(id, { type: "bad_report", role, why });
     } catch (error) {

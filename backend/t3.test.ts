@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Result } from "./command.ts";
-import { createT3, T3Error } from "./t3.ts";
+import { createT3 } from "./t3.ts";
 
 const ok = (value: unknown): Result => ({ code: 0, out: JSON.stringify(value), err: "" });
 const thread = (over = {}) => ({ threadId: "t", title: "x", link: "[x](t3)", status: "completed", latestRunId: "r1", activeRunId: null, pendingRequestCount: 0, pendingBackgroundTasks: [], ...over });
@@ -32,7 +32,12 @@ test("knows when T3 is closed", async () => {
   await expect(t3.begin(shift)).rejects.toMatchObject({ kind: "not_running" });
 });
 test("knows when the plan's limit is hit", async () => {
-  await expect(looking(shown({ status: "failed" }, { error: "Claude usage limit reached" }))).rejects.toBeInstanceOf(T3Error);
+  for (const error of ["Claude usage limit reached", "You've hit your 5-hour limit · resets 4:10pm", "You've hit your limit"]) expect(await looking(shown({ status: "failed" }, { error }))).toBe("limit");
+  const said = (text: string) => looking(shown({}, { messages: [{ role: "assistant", runId: "r1", text }] }));
+  expect(await said("You've hit your weekly limit · resets Monday")).toBe("limit");
+  expect(await said(`The proof hit your usage limit lemma. ${"More detail. ".repeat(30)}`)).toBe("done");
+  const t3 = createT3(async () => ({ code: 1, out: "", err: "You've hit your 5-hour limit" }));
+  await expect(t3.begin(shift)).rejects.toMatchObject({ kind: "limit" });
 });
 test("finds a sent shift by its tag, and only in what the app sent", async () => {
   const messages = [{ role: "assistant", runId: "r0", text: "[dive:abc role:lead shift:3]" }, { role: "user", runId: "r1", text: "[dive:abc role:lead shift:3]\nGo" }];

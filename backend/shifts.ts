@@ -3,6 +3,8 @@ import { T3Error, type Started, type T3 } from "./t3.ts";
 
 const LOOK_MS = 5_000;
 const RETRY_MS = 60_000;
+const LIMIT_MS = 10 * 60_000;
+const LIMIT_TEXT = "Your plan's limit is used up. It carries on when that resets.";
 
 /** Whoever the shift is for, so waiting on something outside can be shown. */
 export interface Owner {
@@ -32,7 +34,7 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
         return answer;
       } catch (error) {
         if (!(error instanceof T3Error) || error.kind === "failed") throw error;
-        const text = error.kind === "limit" ? "Your plan's limit is used up. It carries on when that resets." : "T3 Code isn't open. It carries on once it is.";
+        const text = error.kind === "limit" ? LIMIT_TEXT : "T3 Code isn't open. It carries on once it is.";
         if (owner.waitingOn() !== text) owner.wait(text);
         await sleep(RETRY_MS);
       }
@@ -60,10 +62,21 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
       }),
 
     /** Waits until the shift ends, or until the agent asks you something. */
-    async finish(owner: Owner, started: Started, onLink: (link: string) => void): Promise<{ seen: "waiting" | "failed" | "done"; why: string }> {
+    async finish(owner: Owner, started: Started, tag: string, onLink: (link: string) => void): Promise<{ seen: "waiting" | "failed" | "done"; why: string }> {
       for (;;) {
         const { seen, link, why } = await patiently(owner, () => t3.look(started));
         if (link) onLink(link);
+        if (seen === "limit") {
+          owner.wait(LIMIT_TEXT);
+          await sleep(LIMIT_MS);
+          // The run that was cut off never starts again by itself. You may have restarted it in T3, though.
+          if ((await patiently(owner, () => t3.look(started))).seen === "limit") {
+            const { threadId } = started;
+            const prompt = `${tag}\nYou were cut off by a usage limit. Carry on with this shift where you left off, and finish it the way you were asked to.`;
+            await patiently(owner, () => t3.begin({ dir, threadId, prompt, title: "", model: "" }));
+          }
+          continue;
+        }
         if (seen !== "running") return { seen, why };
         await sleep(LOOK_MS);
       }
