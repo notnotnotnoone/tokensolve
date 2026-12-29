@@ -158,38 +158,49 @@ function line(plan: string, meter: Meter, now: number, worth: (w: Window) => num
   return { plan, upTo: Math.round(tightest.usd), note: `${KIND[tightest.w.kind]} limit${about}${old}` };
 }
 
-/** `rates` is what 1% of each Claude limit has been worth at the normal rate, measured here. */
+/** Dollars 1% of each tool's limits is worth right now. `rates` is what was measured here for Claude, at the normal rate. */
+export function worthOf(settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number): Record<Tool, (w: Window) => number | null> {
+  const plans = chosenPlans(settings, meters);
+  const offer = (company: string) => timesAt(settings.promos, company, now);
+  return {
+    claude: (w) => {
+      // Your correction wins, then what was measured here, then the chart, which only gives a week.
+      const monthly = monthlyOf(plans.claude, settings.fixes);
+      const rate = measuredHere(settings, meters, rates) ? rates[w.id] : w.id === "seven_day" && monthly ? monthly / WEEKS_A_MONTH / 100 : undefined;
+      return rate ? rate * offer("Anthropic") : null;
+    },
+    google: (w) => {
+      const monthly = monthlyOf(plans.google, settings.fixes);
+      return w.kind === "weekly" && monthly ? (monthly / WEEKS_A_MONTH / 100) * offer("Google") : null;
+    },
+    opencode: (w) => {
+      const monthly = settings.fixes[plans.opencode]?.monthly ?? GO_MONTH[plans.opencode];
+      return monthly ? (monthly * GO_SHARE[w.kind] * offer("OpenCode")) / 100 : null;
+    },
+  };
+}
+
+const measuredHere = (settings: PlanSettings, meters: Meters, rates: Record<string, number>) =>
+  !settings.fixes[chosenPlans(settings, meters).claude]?.monthly && Boolean(meters.claude?.windows.some((w) => rates[w.id]));
+
 export function planLines(settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number): PlanLine[] {
   const { claude, opencode, antigravity } = meters;
   const plans = chosenPlans(settings, meters);
+  const worth = worthOf(settings, meters, rates, now);
   const offer = (company: string) => timesAt(settings.promos, company, now);
   const withOffer = (company: string) => (offer(company) === 1 ? "" : `, with a ${offer(company)}x offer`);
   const from = (name: string) => (settings.fixes[name]?.monthly ? ", your figure" : ", from the chart");
   const lines: PlanLine[] = [];
 
   if (claude?.windows.length) {
-    const monthly = monthlyOf(plans.claude, settings.fixes);
-    // Your correction wins, then what was measured here, then the chart, which only gives a week.
-    const measured = !settings.fixes[plans.claude]?.monthly && claude.windows.some((w) => rates[w.id]);
-    const worth = (w: Window) => {
-      const rate = measured ? rates[w.id] : w.id === "seven_day" && monthly ? monthly / WEEKS_A_MONTH / 100 : undefined;
-      return rate ? rate * offer("Anthropic") : null;
-    };
-    lines.push(line(plans.claude, claude, now, worth, (measured ? ", measured here" : from(plans.claude)) + withOffer("Anthropic")));
+    const about = measuredHere(settings, meters, rates) ? ", measured here" : from(plans.claude);
+    lines.push(line(plans.claude, claude, now, worth.claude, about + withOffer("Anthropic")));
   }
-  if (opencode?.windows.length) {
-    const monthly = settings.fixes[plans.opencode]?.monthly ?? GO_MONTH[plans.opencode];
-    const worth = (w: Window) => (monthly ? (monthly * GO_SHARE[w.kind] * offer("OpenCode")) / 100 : null);
-    lines.push(line(plans.opencode, opencode, now, worth, " on DeepSeek V4.1 Flash or Hy4.1 flash" + withOffer("OpenCode")));
-  }
+  if (opencode?.windows.length) lines.push(line(plans.opencode, opencode, now, worth.opencode, " on DeepSeek V4.1 Flash or Hy4.1 flash" + withOffer("OpenCode")));
   const pool = (prefix: string) => antigravity && { ...antigravity, windows: antigravity.windows.filter((w) => w.id.startsWith(prefix)) };
   const gemini = pool("gemini");
   const others = pool("3p");
-  if (gemini?.windows.length) {
-    const monthly = monthlyOf(plans.google, settings.fixes);
-    const worth = (w: Window) => (w.kind === "weekly" && monthly ? (monthly / WEEKS_A_MONTH / 100) * offer("Google") : null);
-    lines.push(line(plans.google, gemini, now, worth, from(plans.google) + withOffer("Google")));
-  }
+  if (gemini?.windows.length) lines.push(line(plans.google, gemini, now, worth.google, from(plans.google) + withOffer("Google")));
   if (others?.windows.length) lines.push(line("Antigravity's Claude and GPT", others, now, () => null, ""));
 
   for (const name of settings.extra) {
@@ -330,8 +341,8 @@ export function readMeters(): Meters {
 
 /* Sharing */
 
-/** Where shared numbers go. Empty until there's a server, so nothing is sent. */
-export const REPORT_URL: string = "";
+/** Where shared numbers go, and only while sharing is on. The server is in ../server. Empty sends nothing. */
+export const REPORT_URL: string = "https://model-kit-reports.lidaniel645.workers.dev/report";
 
 /** Everything sharing would send: figures and names from the chart's list. No account, paths, prompts or ids. */
 export function reportOf(settings: PlanSettings, meters: Meters, scan: Scan, now: number) {

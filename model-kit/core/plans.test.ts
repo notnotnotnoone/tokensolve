@@ -58,6 +58,7 @@ test("your changes are kept, and nonsense is refused", () => {
 test("a shared report holds figures and listed names only, and goes nowhere without an address", async () => {
   const report = reportOf(settings({ fixes: { "Claude Pro": { price: 25 } } }), {}, { spend: [], readings: [] }, later);
   expect(Object.keys(report)).toEqual(["version", "day", "chart", "measured", "fixes", "offers"]);
-  expect(await sendReport(report)).toBe(false);
+  // Never the real address, so a test run sends nothing.
+  expect(await sendReport(report, "")).toBe(false);
   expect(await sendReport(report, "http://example.com")).toBe(false);
 });

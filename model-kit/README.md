@@ -43,15 +43,22 @@ setCatalog(state.catalog);
 To pick a model yourself: `allModels()` lists them, `statsOf(model, effort, chosen)` rates one,
 and `selectionFor(pick)` is what T3 is told.
 
+For budgets as shares of plans, `core/wallet.ts` turns a share into dollars and prices the tokens used.
+
 ## Keep it current
 
 - `core/scores.ts` is typed in by hand from Artificial Analysis. Credit them wherever scores are shown.
 - `node model-kit/scripts/fetch-subsidies.mjs` refreshes the plan chart.
 - `node model-kit/scripts/average-scores.mjs <Epoch AI data folder>` refreshes the estimates.
+- `node model-kit/scripts/fetch-prices.mjs` refreshes the prices T3 doesn't list.
 - `node model-kit/scripts/money-check.mjs` checks what 1% of a plan is worth on this computer.
 
 ## Worth knowing
 
 - The OpenCode Go figures are for DeepSeek V4.1 Flash and Hy4.1 flash (`GO_MONTH` in `core/plans.ts`).
-- Shared reports go nowhere until `REPORT_URL` in `core/plans.ts` has an address.
+- Shared reports go to `REPORT_URL` in `core/plans.ts`, and only while sharing is on (it starts off).
+  `GET /figures` on the same server gives the middle value of the last 30 days. The app doesn't read it yet.
+- To run your own server, in `server/`: `npx wrangler d1 create model-kit-reports`, put its id in
+  `wrangler.toml`, `npx wrangler d1 execute model-kit-reports --remote --file=schema.sql`,
+  `npx wrangler deploy`, then `npx wrangler secret put SALT` with any long random text.
 - Each project has its own copy, so a fix in one reaches the others only when you copy it again.

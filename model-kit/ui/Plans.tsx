@@ -240,7 +240,7 @@ function Share({ view, change }: { view: PlanView; change: Change }) {
         Share what 1% of my plan turns out to be worth, to sharpen everyone's figures
       </label>
       <p className="muted mk-gap2 mk-small">
-        {REPORT_URL ? "Sent once a day while this is on." : "Nothing is sent yet, because there's no server to send it to. Your choice is saved, and you can copy the report yourself."} It holds no account, file names or prompts.
+        {REPORT_URL ? "Sent once a day while this is on." : "Nothing is sent yet, because there's no server to send it to. Your choice is saved, and you can copy the report yourself."} It holds no account, file names or prompts. The server keeps a scrambled form of your internet address, only to count you once a day.
       </p>
       {text && (
         <details className="mk-gap2">

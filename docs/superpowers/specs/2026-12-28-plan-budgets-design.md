@@ -1,6 +1,6 @@
 # Plan budgets and the hiring manager
 
-Date: 2026-12-28. Status: waiting for approval.
+Date: 2026-12-28. Status: shares approved and started on 2026-12-29. Done: pricing and share-to-dollars in `model-kit/core/wallet.ts`. Next: counting dollars per dive, stopping on them, then the screen.
 
 Items marked **(my call)** were filled in while writing, not decided by you. Check those first.
 
@@ -155,7 +155,7 @@ Run it with `node scripts/money-check.mjs`.
 
 **The subsidies chart.** `backend/subsidies.ts` holds 128 plans copied on 2026-12-29 (SemiAnalysis and Real API Pricing). It covers Gemini, and anyone with no logs of their own. Your measured figures come first. On OpenCode only DeepSeek V4.1 Flash and Hy4.1 flash are to be used, at $100 a month each, so Auto must not pick anything else there.
 
-**Settings and sharing.** `node scripts/fetch-subsidies.mjs` rebuilds the chart's figures from mypriors.com/subsidies. In the app you can pick your plan, add any plan on the chart, correct a price or a month's use, and add or remove offers. Sharing is off by default, and `REPORT_URL` in `backend/plans.ts` is empty, so nothing is sent until there's a server.
+**Settings and sharing.** `node scripts/fetch-subsidies.mjs` rebuilds the chart's figures from mypriors.com/subsidies. In the app you can pick your plan, add any plan on the chart, correct a price or a month's use, and add or remove offers. Sharing is off by default. The server is `model-kit/server/`, on Cloudflare's free plan since 2026-12-29.
 
 **Reusing it.** Another project copies `model-kit/` (see its README). The paths above from before that move, such as `backend/plans.ts`, now live in `model-kit/core/`, and the scripts in `model-kit/scripts/`.
 

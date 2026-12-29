@@ -1,0 +1,10 @@
+name = "model-kit-reports"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+# Keeps the account's name, which holds an email address, out of preview links.
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "model-kit-reports"
+database_id = "33de77c8-163f-4b84-8527-2ea163a47def"
