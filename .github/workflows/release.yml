@@ -2,6 +2,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Run by hand on a tag if pushing it didn't start anything.
+  workflow_dispatch:
 permissions:
   contents: write
 
