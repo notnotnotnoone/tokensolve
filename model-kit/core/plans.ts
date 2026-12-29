@@ -68,6 +68,8 @@ export const HOLIDAY: Promo = { company: "Anthropic", times: 2, from: "2026-12-2
 export const planSettingsSchema = z.object({
   /** Which plan you're on, where the tool doesn't say or says wrong. */
   chosen: z.object({ claude: planName.optional(), google: planName.optional(), opencode: planName.optional() }).default({}),
+  /** OpenCode offers dozens of models. Off keeps to the two in OPENCODE_MODELS. */
+  allOpenCode: z.boolean().default(false),
   /** Plans with no meter here, listed by what the chart says. */
   extra: z.array(planName).max(40).default([]),
   /** Your corrections, at the normal rate: the price a month, and the use it buys a month. */
@@ -109,6 +111,8 @@ const WEEKS_A_MONTH = 30.4 / 7;
 // OpenCode's monthly dollars on DeepSeek V4.1 Flash and Hy4.1 flash, the two models used here, and each window's share of the month. https://opencode.ai/docs/go/
 const GO_MONTH: Record<string, number> = { "OpenCode Go": 100, "OpenCode Go Plus": 200 };
 const GO_SHARE = { session: 0.2, weekly: 0.5, monthly: 1 };
+
+export const OPENCODE_MODELS = ["opencode-go/deepseek-v4.1-flash", "opencode-go/hy4-flash"];
 
 /** A month's use on a plan at its normal rate: your correction, or else the chart. */
 export function monthlyOf(name: string, fixes: PlanSettings["fixes"]): number | null {
@@ -183,7 +187,7 @@ export function worthOf(settings: PlanSettings, meters: Meters, rates: Record<st
 const measuredHere = (settings: PlanSettings, meters: Meters, rates: Record<string, number>) =>
   !settings.fixes[chosenPlans(settings, meters).claude]?.monthly && Boolean(meters.claude?.windows.some((w) => rates[w.id]));
 
-export function planLines(settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number): PlanLine[] {
+export function planLines(settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number, measuredBy = ", measured here"): PlanLine[] {
   const { claude, opencode, antigravity } = meters;
   const plans = chosenPlans(settings, meters);
   const worth = worthOf(settings, meters, rates, now);
@@ -193,7 +197,7 @@ export function planLines(settings: PlanSettings, meters: Meters, rates: Record<
   const lines: PlanLine[] = [];
 
   if (claude?.windows.length) {
-    const about = measuredHere(settings, meters, rates) ? ", measured here" : from(plans.claude);
+    const about = measuredHere(settings, meters, rates) ? measuredBy : from(plans.claude);
     lines.push(line(plans.claude, claude, now, worth.claude, about + withOffer("Anthropic")));
   }
   if (opencode?.windows.length) lines.push(line(plans.opencode, opencode, now, worth.opencode, " on DeepSeek V4.1 Flash or Hy4.1 flash" + withOffer("OpenCode")));
@@ -341,6 +345,28 @@ export function readMeters(): Meters {
 
 /* Sharing */
 
+export interface Figure {
+  plan: string;
+  /** five_hour and seven_day are dollars for 1% of that limit. */
+  kind: string;
+  value: number;
+  reports: number;
+}
+/** A figure from fewer senders than this is too easy to fake. */
+const ENOUGH = 3;
+
+/** What others measured for your Claude plan, to use until you've measured your own. */
+export function borrowed(figures: readonly Figure[], plan: string): Record<string, number> {
+  return Object.fromEntries(figures.filter((f) => f.plan === plan && f.reports >= ENOUGH && f.kind in AT_LEAST && f.value > 0).map((f) => [f.kind, f.value]));
+}
+
+export async function fetchFigures(url = REPORT_URL.replace(/report$/, "figures")): Promise<Figure[]> {
+  if (!url.startsWith("https://")) return [];
+  const reply = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  const list = reply.ok ? await reply.json() : [];
+  return Array.isArray(list) ? list.filter((f) => typeof f?.plan === "string" && typeof f.kind === "string" && Number.isFinite(f.value) && Number.isFinite(f.reports)) : [];
+}
+
 /** Where shared numbers go, and only while sharing is on. The server is in ../server. Empty sends nothing. */
 export const REPORT_URL: string = "https://model-kit-reports.lidaniel645.workers.dev/report";
 
@@ -374,10 +400,11 @@ export interface PlanView {
 /** What 1% of each Claude limit was measured at here. */
 export const ratesOf = (scan: Scan | null, promos: Promo[]): Record<string, number> => Object.fromEntries((scan ? ratesFrom(scan, promos) : []).map((r) => [r.limit, r.rate]));
 
-export function viewPlans(settings: PlanSettings, meters: Meters, scan: Scan | null, now = Date.now()): PlanView {
-  const rates = ratesOf(scan, settings.promos);
+export function viewPlans(settings: PlanSettings, meters: Meters, scan: Scan | null, now = Date.now(), figures: readonly Figure[] = []): PlanView {
+  const mine = ratesOf(scan, settings.promos);
+  const rates = { ...borrowed(figures, chosenPlans(settings, meters).claude), ...mine };
   return {
-    lines: planLines(settings, meters, rates, now),
+    lines: planLines(settings, meters, rates, now, Object.keys(mine).length ? ", measured here" : ", as others measured it"),
     settings,
     chosen: chosenPlans(settings, meters),
     report: scan && reportOf(settings, meters, scan, now),

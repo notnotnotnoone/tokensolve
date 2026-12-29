@@ -1,9 +1,8 @@
 import { useState, type CSSProperties } from "react";
 import { AIMS } from "../../backend/hunt.ts";
-import { choose } from "../../backend/models.ts";
-import { ROLES } from "../../backend/types.ts";
+import type { AnyRole } from "../../backend/types.ts";
 import type { Tool } from "../../model-kit/core/plans.ts";
-import { toolOf, type Limit, type Share } from "../../model-kit/core/wallet.ts";
+import type { Limit, Share } from "../../model-kit/core/wallet.ts";
 import type { AppState } from "../lib/api";
 import { PLAN_NAMES, shareText } from "../lib/words";
 
@@ -78,40 +77,47 @@ export function BudgetSlider({ id, label, millions, onChange, onSettle }: { id: 
 
 export interface Money {
   limits: Limit[];
-  dollarsPerMillion: number;
-  /** The plans the chosen models come out of. Only these get a slider, so no share goes unenforced. */
-  tools: Tool[];
+  outlook: AppState["outlook"];
 }
 
-/** Null when a needed plan has no dollar figure, and then the budget is in tokens. */
-export function moneyOf({ limits, dollarsPerMillion, settings }: AppState): Money | null {
-  const tools = [...new Set(ROLES.map((role) => choose(settings, role, { budget: 8_000_000, harder: false })).map((pick) => toolOf(pick.provider, pick.model)))];
-  if (!dollarsPerMillion || !tools.every((tool) => tool && limits.some((l) => l.tool === tool))) return null;
-  return { limits, dollarsPerMillion, tools: tools as Tool[] };
-}
+export const moneyOf = ({ limits, outlook }: AppState): Money => ({ limits, outlook });
 
 const START_AT = 20;
 
-export function useShares(money: Money | null) {
+/**
+ * Sliders for the plans whose models can do any of these jobs, so no share goes unused or unenforced.
+ * Null when some job has no plan with a dollar figure, and then the budget is in tokens.
+ */
+export function useShares({ limits, outlook }: Money, roles: readonly AnyRole[]) {
   const [percents, setPercents] = useState<Partial<Record<Tool, number>>>({});
   const [windows, setWindows] = useState<Partial<Record<Tool, string>>>({});
-  if (!money) return null;
-  const rows = money.tools.map((tool) => {
-    const options = money.limits.filter((l) => l.tool === tool);
-    return { tool, options, limit: options.find((l) => l.window === windows[tool]) ?? options[0], percent: percents[tool] ?? START_AT };
+  const usable = (tool: Tool) => limits.some((l) => l.tool === tool) && outlook.perMillion[tool] !== undefined;
+  const can = roles.map((role) => ({ role, tools: outlook.can[role].filter(usable) }));
+  if (can.some((job) => !job.tools.length)) return null;
+
+  const tools = [...new Set(can.flatMap((job) => job.tools))];
+  // To start: the plan that does the most jobs, and whatever else it can't cover.
+  const jobs = (tool: Tool) => can.filter((job) => job.tools.includes(tool)).length;
+  const most = [...tools].sort((a, b) => jobs(b) - jobs(a));
+  const start = new Set<Tool>();
+  for (const job of can) if (!job.tools.some((t) => start.has(t))) start.add(most.find((t) => job.tools.includes(t))!);
+  const rows = tools.map((tool) => {
+    const options = limits.filter((l) => l.tool === tool);
+    return { tool, options, limit: options.find((l) => l.window === windows[tool]) ?? options[0], percent: percents[tool] ?? (start.has(tool) ? START_AT : 0) };
   });
-  const usd = rows.reduce((n, r) => n + r.percent * r.limit.perPercent, 0);
-  const all: Share[] = rows.map((r) => ({ tool: r.tool, window: r.limit.window, percent: r.percent }));
+  const all: Share[] = rows.filter((r) => r.percent > 0).map((r) => ({ tool: r.tool, window: r.limit.window, percent: r.percent }));
+  const millions = rows.reduce((n, r) => n + (r.percent * r.limit.perPercent) / outlook.perMillion[r.tool]!, 0);
+  const missing = can.find((job) => !job.tools.some((t) => all.some((s) => s.tool === t)));
   return {
     rows,
-    usd,
-    millions: usd / money.dollarsPerMillion,
-    ready: rows.every((r) => r.percent > 0),
-    text: shareText(all),
+    millions,
+    ready: !missing,
+    missing: missing && `Give a share to ${missing.tools.map((t) => PLAN_NAMES[t]).join(" or ")}, so there's a model for the ${missing.role}.`,
+    text: all.length ? shareText(all) : "nothing",
     /** One launch's shares, split evenly between its problems, with a guess at each one's tokens. */
     split: (problems: number) => ({
       shares: all.map((s) => ({ ...s, percent: s.percent / problems })),
-      tokens: Math.round(Math.min(200_000_000, Math.max(100_000, (usd / money.dollarsPerMillion / problems) * 1_000_000))),
+      tokens: Math.round(Math.min(200_000_000, Math.max(500_000, (millions / problems) * 1_000_000))),
     }),
     setPercent: (tool: Tool, percent: number) => setPercents((p) => ({ ...p, [tool]: percent })),
     setWindow: (tool: Tool, window: string) => setWindows((w) => ({ ...w, [tool]: window })),
@@ -124,7 +130,7 @@ export function ShareSliders({ id, shares, onSettle }: { id: string; shares: Non
       {shares.rows.map(({ tool, options, limit, percent }, i) => {
         const sliderId = i ? `${id}-${tool}` : id;
         return (
-          <div key={tool}>
+          <div key={tool} className={i ? "mt-3" : ""}>
             <div className="line">
               <label htmlFor={sliderId} style={{ fontWeight: 550 }}>
                 Share of {PLAN_NAMES[tool]}
@@ -162,6 +168,7 @@ export function ShareSliders({ id, shares, onSettle }: { id: string; shares: Non
           </div>
         );
       })}
+      {shares.missing && <p className="text-[13px]">{shares.missing}</p>}
     </div>
   );
 }

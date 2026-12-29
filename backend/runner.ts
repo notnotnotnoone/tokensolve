@@ -23,7 +23,7 @@ export interface RunnerParts {
   prompt: MakePrompt;
   choose: Choose;
   /** For dives on shared plans: why the next run can't be paid for. */
-  broke?: (dive: Dive, pick: Pick) => string | null;
+  broke?: (dive: Dive, pick: Pick, role: Role) => string | null;
   checkCommand: (dir: string) => string;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -70,7 +70,7 @@ export function createRunner(parts: RunnerParts) {
   }
 
   /** The Lead only moves up after the lifeline. Swapping it for every slip would throw away what it knows. */
-  const pickFor = (dive: Dive, role: Role) => parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0 });
+  const pickFor = (dive: Dive, role: Role) => parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0, shares: dive.shares, spent: dive.cost?.usd, leadPick: dive.leadPick });
 
   async function sendShift(id: string, role: Role): Promise<Started> {
     let dive = library.get(id)!;
@@ -85,7 +85,8 @@ export function createRunner(parts: RunnerParts) {
     const run = dive.run!;
     const pick = run.pick ?? pickFor(dive, role);
     // The Lead keeps its thread. When the pick changes, T3 switches that thread's model in place.
-    const thread = role === "lead" ? dive.leadThread : null;
+    // A thread stays with one provider, so a Lead from another starts a new one.
+    const thread = role === "lead" && (!dive.leadPick || dive.leadPick.provider === pick.provider) ? dive.leadThread : null;
     if (role === "lead" && thread && !(dive.leadPick && samePick(dive.leadPick, pick))) await shifts.configure(ownerOf(id), thread, pick);
     const dir = role === "referee" ? refereeFolder(id) : folder(id);
     const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir) });
@@ -104,7 +105,7 @@ export function createRunner(parts: RunnerParts) {
   async function shiftDone(id: string, role: Role): Promise<Event> {
     const dive = library.get(id)!;
     // A run already sent is watched to its end, paid for or not.
-    const why = !dive.run && dive.shares && parts.broke?.(dive, pickFor(dive, role));
+    const why = !dive.run && dive.shares && parts.broke?.(dive, pickFor(dive, role), role);
     if (why) return { type: "broke", why };
     let started: Started;
     try {

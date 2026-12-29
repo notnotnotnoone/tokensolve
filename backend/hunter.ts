@@ -1,8 +1,9 @@
 // Runs hunts: sends the scouts and readers, reads their answers, and saves after each step.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { answers, askOf, failed, finished, fund, gapIn, more, newHunt, PROMOTED, retry, startSchema, stop, toPromote, type Answer, type Hunt, type Job, type StartHunt } from "./hunt.ts";
+import { addShare, answers, askOf, failed, finished, fund, gapIn, held, more, newHunt, PROMOTED, retry, startSchema, stop, toPromote, type Answer, type Hunt, type Job, type StartHunt } from "./hunt.ts";
 import type { Library } from "./library.ts";
+import type { Pick } from "../model-kit/core/models.ts";
 import type { Choose } from "./models.ts";
 import type { Count } from "./runner.ts";
 import { readAnswer, type MakeHuntPrompt } from "./prompts.ts";
@@ -16,6 +17,8 @@ export interface HunterParts {
   count: Count;
   prompt: MakeHuntPrompt;
   choose: Choose;
+  /** For searches on shared plans: why the next agent can't be paid for. */
+  broke?: (hunt: Hunt, pick: Pick, role: Job["role"]) => string | null;
   launch: (input: Launch, origin: DiveOrigin) => string;
   now: () => number;
   onChange: () => void;
@@ -42,7 +45,9 @@ export function createHunter(parts: HunterParts) {
     const dir = join(parts.divesDir, `${id}-${shift}`);
     const owner: Owner = { waitingOn: () => library.hunt(id)?.waitingOn ?? null, wait: (waitingOn) => void change(id, (h) => ({ ...h, waitingOn })) };
     const hunt = library.hunt(id)!;
-    const pick = parts.choose(role, { budget: hunt.budget, harder: job.tries > 0 });
+    const pick = parts.choose(role, { budget: hunt.budget, harder: job.tries > 0, shares: hunt.shares, spent: hunt.cost?.usd });
+    const why = !job.run && hunt.shares ? parts.broke?.(hunt, pick, role) : null;
+    if (why) return (h) => held(h, shift, why);
     try {
       let started = job.run;
       if (!started) {
@@ -76,9 +81,9 @@ export function createHunter(parts: HunterParts) {
       if (busy.has(key)) continue;
       const done = perform(id, job, reopened)
         .then(async (settle) => {
-          const { spent } = await parts.count(id);
+          const { spent, cost } = await parts.count(id);
           busy.delete(key);
-          change(id, (h) => settle({ ...h, spent: Math.max(spent, h.spent) }));
+          change(id, (h) => settle({ ...h, spent: Math.max(spent, h.spent), cost: cost ?? h.cost }));
           promote(id);
           pump(id);
         })
@@ -101,7 +106,9 @@ export function createHunter(parts: HunterParts) {
     if (!found) throw new Error("That one isn't on the board any more.");
     if (divesOf(id).some((d) => d.from === item)) throw new Error("That one is already launched.");
     const { source, ...input } = askOf(found);
-    return parts.launch({ ...input, budget, shares }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] });
+    // A dig into a paper takes a quarter as much as the search was given.
+    const dig = "verdict" in found || "url" in found ? hunt!.shares?.map((s) => ({ ...s, percent: s.percent / 4 })) : undefined;
+    return parts.launch({ ...input, budget, shares: shares ?? dig }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] });
   }
   function press(id: string, make: (hunt: Hunt) => Hunt): void {
     change(id, make);
@@ -120,6 +127,7 @@ export function createHunter(parts: HunterParts) {
     stop: (id: string) => press(id, stop),
     retry: (id: string) => press(id, retry),
     fund: (id: string, tokens: number) => press(id, (h) => fund(h, tokens)),
+    addShare: (id: string, percent: number) => press(id, (h) => addShare(h, percent)),
     /** Takes the tab away. Its dives and History stay. */
     close(id: string): void {
       if (library.hunt(id)?.going.length || divesOf(id).some((d) => !d.end)) throw new Error("Something in this hunt is still open. Stop or bury it first.");

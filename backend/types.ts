@@ -1,7 +1,9 @@
 // The shapes every part shares.
 import { z } from "zod";
+import { shareSchema } from "./shares.ts";
+export { shareSchema };
 import type { HuntRole } from "./hunt.ts";
-import { EFFORTS, PROVIDERS } from "./models.ts";
+import { EFFORTS, PROVIDERS } from "../model-kit/core/models.ts";
 
 export const ROLES = ["translator", "lead", "oracle", "referee"] as const;
 export type Role = (typeof ROLES)[number];
@@ -12,10 +14,8 @@ export const pickSchema = z.object({
   provider: z.enum(PROVIDERS).default("claudeAgent"),
   model: z.string().regex(/^[\w./-]{1,120}$/, "That model name doesn't look right"),
   effort: z.enum(EFFORTS),
+  why: z.string().max(200).optional(),
 });
-
-/** A part of one plan limit, one total for the whole dive. */
-export const shareSchema = z.object({ tool: z.enum(["claude", "google", "opencode"]), window: z.string().max(60), percent: z.number().positive().max(1000) });
 
 /** What the Lead writes at the end of every shift. */
 export const reportSchema = z.object({

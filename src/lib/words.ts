@@ -22,7 +22,7 @@ export const needsYou = (dive: Dive): boolean => dive.phase === "parked" || dive
 export function huntNeeds(hunt: Hunt): string | null {
   if (hunt.going.some((j) => j.asking)) return "An agent asked a question. Answer it in T3 Code, and it carries on.";
   const phase = phaseOf(hunt);
-  if (phase === "parked") return hunt.stopping ? "You stopped the search." : "The search budget ran out.";
+  if (phase === "parked") return hunt.stopping ? "You stopped the search." : (hunt.held ?? "The search budget ran out.");
   return phase === "needs_you" ? plainly(hunt.stuck[0].feedback ?? "") : null;
 }
 

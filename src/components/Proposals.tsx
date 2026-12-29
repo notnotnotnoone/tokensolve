@@ -4,9 +4,9 @@ import { flushSync } from "react-dom";
 import { Check, ExternalLink } from "lucide-react";
 import { phaseOf, PROMOTED, type Hunt, type Problem } from "../../backend/hunt.ts";
 import { oddsAt, spread, type Guess } from "../../backend/odds.ts";
-import type { Dive } from "../../backend/types.ts";
+import { ROLES, type Dive } from "../../backend/types.ts";
 import { compactTokens, friendColor } from "../lib/model";
-import { ENDINGS, hostOf, KINDS } from "../lib/words";
+import { ENDINGS, hostOf, KINDS, shareText, workText } from "../lib/words";
 import { along, BudgetSlider, budgetAt, MAX, MIN, ShareSliders, useShares, type Money } from "./Budget";
 import type { Share } from "../../model-kit/core/wallet.ts";
 import { Menu, Options } from "./ui";
@@ -67,7 +67,7 @@ function HuntMenu({ hunt, onMore, onStop, onClose, onOpen }: { hunt: Hunt } & Hu
 
 const Spent = ({ hunt }: { hunt: Hunt }) => (
   <span className="search-cost">
-    Search used {compactTokens(hunt.spent)} of {compactTokens(hunt.budget)}
+    {hunt.shares ? `Search: ${workText(hunt.cost) || "nothing used yet"}, from ${shareText(hunt.shares)}` : `Search used ${compactTokens(hunt.spent)} of ${compactTokens(hunt.budget)}`}
   </span>
 );
 
@@ -90,9 +90,9 @@ const Ghost = ({ i }: { i: number }) => (
 
 type Sort = "odds" | "tries" | "full";
 
-export function Proposals({ hunt, launched, money, onLaunch, ...actions }: { hunt: Hunt; launched: Set<string>; money: Money | null; onLaunch: (items: string[], tokens: number, shares?: Share[]) => Promise<boolean> } & HuntActions) {
+export function Proposals({ hunt, launched, money, onLaunch, ...actions }: { hunt: Hunt; launched: Set<string>; money: Money; onLaunch: (items: string[], tokens: number, shares?: Share[]) => Promise<boolean> } & HuntActions) {
   const [tokenMillions, setMillions] = useState(8);
-  const shares = useShares(money);
+  const shares = useShares(money, ROLES);
   /** Cards only change places once you let go of the slider. */
   const [settled, setSettled] = useState(8);
   const [sort, setSort] = useState<Sort>("odds");
@@ -329,7 +329,7 @@ export function PaperSweep({ hunt, dives, onDig, onPick, ...actions }: { hunt: H
           const dive = dives.find((d) => d.from === p.id);
           let action: ReactNode = (
             <button type="button" className="btn" disabled={p.verdict !== "holds_up"} onClick={() => onDig(p.id)}>
-              Dig in, {compactTokens(PROMOTED)}
+              {hunt.shares ? "Dig in" : `Dig in, ${compactTokens(PROMOTED)}`}
             </button>
           );
           if (dive) {

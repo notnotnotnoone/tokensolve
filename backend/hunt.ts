@@ -1,5 +1,6 @@
 // A hunt's shapes, and what happens next in one. No files, clocks or commands in here.
 import { z } from "zod";
+import { shareSchema } from "./shares.ts";
 
 /** T3's command line can't take quotes or percent signs in a title. */
 export const safeName = (text: string): string => text.replace(/["%\s]+/g, " ").trim().slice(0, 60).trim() || "Untitled";
@@ -91,6 +92,11 @@ export const huntSchema = z.object({
   problems: z.array(problemSchema),
   papers: z.array(paperSchema),
   stopping: z.boolean(),
+  /** Set when the search spends shares of plans. Then `budget` is only a guess in tokens. */
+  shares: z.array(shareSchema).nullable().default(null),
+  cost: z.object({ usd: z.record(z.string(), z.number()), unpriced: z.array(z.string()) }).nullable().default(null),
+  /** Why the shares can't pay for the next agent. */
+  held: z.string().nullable().default(null),
   closed: z.boolean(),
   waitingOn: z.string().nullable(),
   link: z.string().nullable(),
@@ -104,6 +110,7 @@ export const startSchema = z.object({
   size: z.number().int().min(4).max(200).default(40),
   promote: z.number().min(0).max(100_000_000).default(0),
   budget: z.number().min(500_000).max(200_000_000),
+  shares: z.array(shareSchema).min(1).max(3).optional(),
 });
 export type StartHunt = z.input<typeof startSchema>;
 
@@ -143,7 +150,7 @@ const first = (kind: Hunt["kind"]) => job(kind === "sweep" ? "field" : "scout");
 
 /** Starts whatever fits, unless you pressed Stop or the budget is gone. */
 export function refill(hunt: Hunt): Hunt {
-  if (hunt.stopping || hunt.spent >= hunt.budget) return hunt;
+  if (hunt.stopping || hunt.held || (!hunt.shares && hunt.spent >= hunt.budget)) return hunt;
   const now = { ...hunt, going: [...hunt.going], queue: [...hunt.queue] };
   while (now.queue.length && now.going.length < AT_ONCE) now.going.push({ ...now.queue.shift()!, shift: ++now.shift, run: null });
   return now;
@@ -156,6 +163,9 @@ export function newHunt(id: string, input: z.output<typeof startSchema>, created
     name: safeName(input.ask || (input.kind === "solve" ? "Anything good" : "Recent papers")),
     createdAt,
     spent: 0,
+    cost: null,
+    held: null,
+    shares: input.shares ?? null,
     shift: 0,
     going: [],
     queue: [first(input.kind)],
@@ -169,11 +179,20 @@ export function newHunt(id: string, input: z.output<typeof startSchema>, created
   });
 }
 
-export const more = (hunt: Hunt): Hunt => (phaseOf(hunt) === "ready" ? refill({ ...hunt, stopping: false, queue: [first(hunt.kind)] }) : hunt);
+export const more = (hunt: Hunt): Hunt => (phaseOf(hunt) === "ready" ? refill({ ...hunt, stopping: false, held: null, queue: [first(hunt.kind)] }) : hunt);
 export const stop = (hunt: Hunt): Hunt => (hunt.going.length ? { ...hunt, stopping: true } : hunt);
-export const retry = (hunt: Hunt): Hunt => refill({ ...hunt, stopping: false, stuck: [], queue: [...hunt.stuck.map((j) => ({ ...j, tries: 0 })), ...hunt.queue] });
+export const retry = (hunt: Hunt): Hunt => refill({ ...hunt, stopping: false, held: null, stuck: [], queue: [...hunt.stuck.map((j) => ({ ...j, tries: 0 })), ...hunt.queue] });
 export const fund = (hunt: Hunt, tokens: number): Hunt =>
   phaseOf(hunt) === "parked" && tokens > 0 ? refill({ ...hunt, stopping: false, budget: Math.max(hunt.budget, hunt.spent) + tokens }) : hunt;
+
+export const addShare = (hunt: Hunt, percent: number): Hunt =>
+  phaseOf(hunt) === "parked" && hunt.shares && percent > 0 ? refill({ ...hunt, stopping: false, held: null, shares: hunt.shares.map((s) => ({ ...s, percent: s.percent + percent })) }) : hunt;
+
+/** The shares can't pay, so the job goes back to the front of the line. */
+export function held(hunt: Hunt, shift: number, why: string): Hunt {
+  const mine = hunt.going.find((j) => j.shift === shift);
+  return mine ? { ...hunt, held: why, going: hunt.going.filter((j) => j !== mine), queue: [{ ...mine, run: null }, ...hunt.queue] } : hunt;
+}
 
 /** What's wrong with an answer that has the right shape, or null. */
 export function gapIn(job: Job, { role, said }: Answer): string | null {

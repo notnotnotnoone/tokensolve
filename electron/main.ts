@@ -11,7 +11,10 @@ import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
 import { countDive } from "../backend/meter.ts";
-import { choose, type Choose } from "../backend/models.ts";
+import { choose, outlook, type Choose, type Market, type Situation } from "../backend/models.ts";
+import type { AnyRole } from "../backend/types.ts";
+import type { Pick } from "../model-kit/core/models.ts";
+import type { Share } from "../model-kit/core/wallet.ts";
 import { createModelKit } from "../model-kit/core/host.ts";
 import type { Meters } from "../model-kit/core/plans.ts";
 import { loadHuntPrompts, loadPrompts } from "../backend/prompts.ts";
@@ -52,7 +55,21 @@ async function start(): Promise<void> {
   // Cheap on purpose, so a whole demo plan comes to a sensible number of tokens.
   const prices = Object.fromEntries(MODELS.filter((m) => m.provider === "claudeAgent").map((m) => [m.id, { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.6 }]));
   const kit = createModelKit(home, fake ? { meters: pretend, scan: { readings, spend: [{ at: 2, usd: 15, model: "demo" }] }, prices } : undefined);
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state(), dollarsPerMillion: kit.dollarsPerMillion(choose(settings, "lead", { budget: 8_000_000, harder: false }).model) });
+  // A tenth of each share is held back for the jobs that check the answer.
+  const keep = (role: AnyRole) => (role === "referee" || role === "rechecker" ? 0 : 0.1);
+  const market: Market = {
+    candidates: kit.candidates,
+    // A token budget stays on Claude, so nothing you didn't share gets spent.
+    tools: ({ shares, spent }: Situation, role) => (shares ? kit.payable(shares, spent ?? {}, keep(role)) : ["claude"]),
+    price: kit.dollarsPerMillion,
+  };
+  function cantPay(shares: Share[], spent: Partial<Record<string, number>>, hired: Pick, role: AnyRole): string | null {
+    if (!hired.blocked) return kit.broke(shares, spent, toolOf(hired.provider, hired.model), hired.model, keep(role));
+    // Nothing to hire usually means the money ran out, so say that if it did.
+    const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
+    return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
+  }
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
 
   const gh = command("gh");
@@ -95,7 +112,7 @@ async function start(): Promise<void> {
   const prompt = loadPrompts(prompts);
   const shifts = createShifts(world.t3, divesDir, world.sleep);
   // Read each time, so a new choice applies from the next shift.
-  const pick: Choose = (role, situation) => choose(settings, role, situation);
+  const pick: Choose = (role, situation) => choose(settings, role, situation, market);
   const shared = { library, divesDir, shifts, count: world.count, now: Date.now, choose: pick, onChange };
   const runner = createRunner({
     ...shared,
@@ -103,9 +120,9 @@ async function start(): Promise<void> {
     lean: world.lean,
     checkCommand: world.checkCommand,
     sleep: world.sleep,
-    broke: (dive, { provider, model }) => kit.broke(dive.shares!, dive.cost?.usd ?? {}, toolOf(provider, model), model),
+    broke: (dive, hired, role) => cantPay(dive.shares!, dive.cost?.usd ?? {}, hired, role),
   });
-  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), launch: runner.launch });
+  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), launch: runner.launch, broke: (hunt, hired, role) => cantPay(hunt.shares!, hunt.cost?.usd ?? {}, hired, role) });
   const credit = createCredit({ ...shared, prompt, gh: world.gh, name: () => settings.name });
 
   const known = (url: string) =>
@@ -136,7 +153,8 @@ async function start(): Promise<void> {
     },
     addShare: (args) => {
       const { id, percent } = sharing.parse(args);
-      runner.addShare(id, percent);
+      if (library.hunt(id)) hunter.addShare(id, percent);
+      else runner.addShare(id, percent);
     },
     bury: (args) => runner.bury(one.parse(args).id),
     retry: (args) => runner.retry(one.parse(args).id),

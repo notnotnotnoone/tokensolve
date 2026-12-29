@@ -188,7 +188,7 @@ export default function App() {
             <NeedsTile
               needs={needs}
               onFund={(need, tokens) => void ("dive" in need ? call("fund", { id: need.dive.id, tokens }) : call("fundHunt", { id: need.hunt.id, tokens }))}
-              onShare={(dive, percent) => void call("addShare", { id: dive.id, percent })}
+              onShare={(id, percent) => void call("addShare", { id, percent })}
               onBury={(dive) => void call("bury", { id: dive.id })}
               onRetry={(need) => void ("dive" in need ? call("retry", { id: need.dive.id }) : call("retryHunt", { id: need.hunt.id }))}
               onOpen={open}

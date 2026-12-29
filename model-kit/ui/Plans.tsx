@@ -115,6 +115,10 @@ function Editor({ view }: { view: PlanView }) {
           </button>
         </div>
       ))}
+      <label className="mk-gap4 mk-row">
+        <input type="checkbox" checked={settings.allOpenCode} onChange={(event) => change({ allOpenCode: event.target.checked })} />
+        Offer every OpenCode model, not just DeepSeek V4.1 Flash and Hy4.1 flash
+      </label>
       <Fix settings={settings} change={change} />
       <Offers settings={settings} change={change} />
       <Share view={view} change={change} />

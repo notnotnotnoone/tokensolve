@@ -4,10 +4,8 @@ import { ExternalLink } from "lucide-react";
 import type { StartHunt } from "../../backend/hunt.ts";
 import { spread } from "../../backend/odds.ts";
 import {
-  BALANCED_UP_TO,
   EFFORT_NAMES,
   LEVELS,
-  LIGHT_UP_TO,
   allModels,
   MODES,
   PROVIDERS,
@@ -20,7 +18,7 @@ import {
   type Mode,
   type Pick,
 } from "../../backend/models.ts";
-import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
+import { ROLES, type AnyRole, type Dive, type Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
 import { hostOf } from "../lib/words";
@@ -30,6 +28,8 @@ import { Plans } from "../../model-kit/ui/Plans";
 import { Options, Sheet } from "./ui";
 
 type Kind = "solve" | "papers" | "own";
+/** Who a search sends, by what it's doing. */
+const HUNT_JOBS: Record<"solve" | "sweep" | "deep", AnyRole[]> = { solve: ["scout", "guesser"], sweep: ["field", "reader", "rechecker"], deep: ["field", "reader", "rechecker"] };
 export type Start = { hunt: StartHunt } | { own: Launch };
 
 const ABOUT: Record<Kind, string> = {
@@ -38,7 +38,7 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, money, onStart, onCancel }: { problem: string | null; money: Money | null; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
+export function HuntForm({ problem, money, onStart, onCancel }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
   const [kind, setKind] = useState<Kind>("solve");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -51,9 +51,8 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
   const [busy, setBusy] = useState(false);
   const own = kind === "own";
   const sweep = kind === "papers" && how === "sweep";
-  const shares = useShares(money);
-  // Searches keep a token budget. Only a problem you launch takes a share.
-  const sharing = own ? shares : null;
+  // A sweep that digs in by itself also needs models for the digging.
+  const sharing = useShares(money, own ? ROLES : [...HUNT_JOBS[kind === "solve" ? "solve" : how], ...(sweep && promote ? ROLES : [])]);
   const ready = !problem && !busy && (!own || Boolean(name.trim() && text.trim())) && (!sharing || sharing.ready);
 
   return (
@@ -65,7 +64,7 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
         const budget = millions * 1_000_000;
         const start: Start = own
           ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }) } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget } };
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }) } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -139,7 +138,8 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
           <span className="label">Papers</span>
           <Options label="Papers" value={size} onChange={setSize} options={[20, 40, 80, 160].map((n) => ({ value: n, label: String(n) }))} />
           <span className="label">Dig into suspects by itself</span>
-          <Options label="Dig into suspects by itself" value={promote} onChange={setPromote} options={[0, 4, 8, 16].map((n) => ({ value: n, label: n ? `Up to ${n}M` : "Ask me" }))} />
+          <Options label="Dig into suspects by itself" value={promote} onChange={setPromote} options={[0, 4, 8, 16].map((n) => ({ value: n, label: n ? `Up to ${sharing ? n / 4 : `${n}M`}` : "Ask me" }))} />
+          {sharing && promote > 0 && <p className="muted mt-2 text-[13px]">Each one takes a quarter as much again as the search.</p>}
         </>
       )}
       <div className="mt-4">
@@ -165,7 +165,7 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
   );
 }
 
-export function HuntSheet({ problem, money, onStart, onClose }: { problem: string | null; money: Money | null; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
+export function HuntSheet({ problem, money, onStart, onClose }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
@@ -297,7 +297,7 @@ export function WinsSheet({ dives, onPick, onClose }: { dives: Dive[]; onPick: (
 
 const MODE_NAMES: Record<Mode, string> = { auto: "Auto", light: "Light", balanced: "Balanced", strongest: "Strongest", own: "My own" };
 const MODE_ABOUT: Record<Mode, string> = {
-  auto: `Goes by the budget: Light up to ${compactTokens(LIGHT_UP_TO)}, Balanced up to ${compactTokens(BALANCED_UP_TO)}, Strongest above that. Most jobs move up a level after a failed try. The proof moves up once the lifeline is used.`,
+  auto: "Picks the cheapest model that's smart enough for each job, from the plans you give a share of. It moves up after a failed try.",
   light: "Makes tokens go furthest. The judges stay on Opus.",
   balanced: "Strong where it counts, cheaper for the simple jobs.",
   strongest: "The best model for the hard jobs. It uses up your plan the fastest.",

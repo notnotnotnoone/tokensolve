@@ -22,6 +22,7 @@ const guess = (prompt: string, wall = 50, solved: string | null = null) => ({ gu
 const papers = (n: number) => ({ papers: Array.from({ length: n }, (_, i) => ({ title: `Paper ${i}`, url: `https://arxiv.org/abs/${i}` })) });
 
 type Say = (role: AnyRole, prompt: string, nth: number) => unknown;
+let short: string | null = null;
 function setup(say: Say, script: Script = {}, gh = async (_args: string[], _input?: string) => ({ code: 0, out: "me", err: "" })) {
   const home = mkdtempSync(join(tmpdir(), "hunt-"));
   const dives = join(home, "dives");
@@ -41,7 +42,7 @@ function setup(say: Say, script: Script = {}, gh = async (_args: string[], _inpu
     const shared = { library, divesDir: dives, shifts: createShifts(fake.t3, dives, sleep), count: fake.count, now: Date.now, onChange: () => {} };
     const choose: Choose = (role) => LEVELS.balanced[role];
     const runner = createRunner({ ...shared, lean: fakeLean(), prompt: loadPrompts(prompts), choose, checkCommand: () => "check", sleep });
-    const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), choose, launch: runner.launch });
+    const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), choose, launch: runner.launch, broke: () => short });
     const credit = createCredit({ ...shared, prompt: loadPrompts(prompts), choose, name: () => "Sam", gh });
     return { library, runner, hunter, credit, hunt: (id: string) => library.hunt(id)! };
   };
@@ -64,6 +65,18 @@ describe("odds", () => {
 });
 
 describe("finding problems", () => {
+  test("a search on shares waits when a share is used up, and Add carries on", async () => {
+    const s = setup((role, prompt) => (role === "scout" ? { problems: [card("Grid")] } : guess(prompt)));
+    const app = s.open();
+    short = "Your share of Claude Pro is used up.";
+    const id = app.hunter.start({ ...solve, shares: [{ tool: "claude", window: "five_hour", percent: 8 }] });
+    await app.hunter.settled(id);
+    expect([s.roles(), phaseOf(app.hunt(id)), app.hunt(id).held]).toEqual([[], "parked", short]);
+    short = null;
+    app.hunter.addShare(id, 4);
+    await app.hunter.settled(id);
+    expect([app.hunt(id).problems.length, app.hunt(id).shares![0].percent, app.hunt(id).held]).toEqual([1, 12, null]);
+  });
   test("the slider decides what the Scout looks for, and asking for more keeps it", async () => {
     const said: string[] = [];
     const s = setup((role, prompt) => (role === "scout" ? (said.push(prompt), { problems: [] }) : guess(prompt)));

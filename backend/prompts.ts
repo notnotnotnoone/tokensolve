@@ -87,7 +87,7 @@ export function loadHuntPrompts(folder: string): MakeHuntPrompt {
       aim: AIM_TEXT[hunt.aim],
       size: String(hunt.size),
       // Others may be running at the same time, on the same budget.
-      tokens: Math.max(100_000, Math.round((hunt.budget - hunt.spent) / (job.role === "scout" || job.role === "field" ? 2 : AT_ONCE))).toLocaleString("en-US"),
+      tokens: Math.max(hunt.shares ? 500_000 : 100_000, Math.round((hunt.budget - hunt.spent) / (job.role === "scout" || job.role === "field" ? 2 : AT_ONCE))).toLocaleString("en-US"),
       feedback: job.feedback ? `Last time it was sent back:\n${job.feedback}\n\n` : "",
       history: pastOf(info.history.slice(0, 40), "Already tried. Leave these out, unless what would reopen one has really happened:"),
       have: have.length ? `\nAlready found, so leave these out:\n${have.map((h) => `- ${h}`).join("\n")}\n` : "",

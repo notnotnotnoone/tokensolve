@@ -136,11 +136,13 @@ export function dollarsPerMillion(model: string, known: Record<string, Price> = 
 }
 
 /** Why a shared budget can't pay for another run of this model. Null when it can. */
-export function brokeWhy(shares: Share[], spent: Partial<Record<string, number>>, settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number, tool: Tool | null, model: string, known: Record<string, Price> = {}): string | null {
+export function brokeWhy(shares: Share[], spent: Partial<Record<string, number>>, settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number, tool: Tool | null, model: string, known: Record<string, Price> = {}, keep = 0): string | null {
   if (dollarsPerMillion(model, known) === null) return `Nobody lists a price for ${model}, so a share can't be counted. Pick another model.`;
   const wallet = walletsOf(shares.filter((s) => s.tool === tool), settings, meters, rates, now)[0];
   if (!wallet) return `${model} comes out of a plan you gave no share of. Pick another model.`;
   if (wallet.usd === null) return `Nothing says what 1% of your ${wallet.plan} limit is worth right now.`;
   if (wallet.usd > 0 && leftIn(wallet, 0, meters, now) === 0) return `Your ${wallet.plan} limit is nearly full. Add more once it refills.`;
-  return leftIn(wallet, spent[wallet.tool] ?? 0, meters, now) > 0 ? null : `Your share of ${wallet.plan} is used up.`;
+  const left = leftIn(wallet, spent[wallet.tool] ?? 0, meters, now);
+  if (left <= 0) return `Your share of ${wallet.plan} is used up.`;
+  return left > (wallet.usd ?? 0) * keep ? null : `The rest of your share of ${wallet.plan} is kept for the final check.`;
 }

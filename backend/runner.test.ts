@@ -41,7 +41,7 @@ function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["bro
       choose: (role, situation) => choose({ mode: "auto", models: LEVELS.balanced }, role, situation),
       checkCommand: (dir) => `check ${dir}`,
       // A stand-in for the plans: one share pays for two runs of the Lead.
-      broke: (dive, pick) => (broke ? broke(dive, pick) : null),
+      broke: (dive, pick, role) => (broke ? broke(dive, pick, role) : null),
       sleep,
       now: () => 1_700_000_000_000 + sleeps.length,
       onChange: () => {},

@@ -2,7 +2,7 @@
 import type { Hunt, StartHunt } from "../../backend/hunt.ts";
 import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
 import type { Limit, Share } from "../../model-kit/core/wallet.ts";
-import type { Mode, ModelInfo, Picks } from "../../backend/models.ts";
+import type { Mode, ModelInfo, Outlook, Picks } from "../../backend/models.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
 export interface AppState {
@@ -11,8 +11,7 @@ export interface AppState {
   catalog: ModelInfo[];
   /** Plan limits a share can be taken of. */
   limits: Limit[];
-  /** A rough price for a million tokens of the Lead. Null when nobody lists one. */
-  dollarsPerMillion: number | null;
+  outlook: Outlook;
   hunts: Hunt[];
   dives: Dive[];
   settings: { name: string; mode: Mode; models: Picks };

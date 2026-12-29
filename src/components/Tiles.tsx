@@ -146,6 +146,7 @@ export function LiveTile({ limits, running, focus, onFocus, onStop, onPick }: Li
             {modelName(dive.run.pick.model)}, {EFFORT_NAMES[dive.run.pick.effort].toLowerCase()} effort
           </Line>
         )}
+        {dive.run?.pick?.why && <Line label="Picked as">{dive.run.pick.why}</Line>}
         {dive.shares ? (
           <Line label="Your share">{shareText(dive.shares)}</Line>
         ) : (
@@ -292,7 +293,7 @@ export type Need = { dive: Dive } | { hunt: Hunt; why: string; can: "fund" | "re
 interface NeedsProps {
   needs: Need[];
   onFund: (need: Need, tokens: number) => void;
-  onShare: (dive: Dive, percent: number) => void;
+  onShare: (id: string, percent: number) => void;
   onBury: (dive: Dive) => void;
   onRetry: (need: Need) => void;
   onOpen: (url: string) => void;
@@ -313,6 +314,8 @@ export function NeedsTile({ needs, onFund, onShare, onBury, onRetry, onOpen }: N
     );
   }
   const dive = "dive" in need ? need.dive : null;
+  const target = "dive" in need ? need.dive : need.hunt;
+  const shared = target.shares ? target : null;
   const { name, link } = "dive" in need ? need.dive : need.hunt;
   const can = "dive" in need ? (need.dive.phase === "parked" ? "fund" : "retry") : need.can;
   const why = "dive" in need ? plainly(need.dive.why) : need.why;
@@ -325,7 +328,7 @@ export function NeedsTile({ needs, onFund, onShare, onBury, onRetry, onOpen }: N
       <strong>{name}</strong>
       <p className="needs-why">{why}</p>
       {can === "fund" &&
-        (dive?.shares ? (
+        (shared ? (
           <Options className="seg fund" label="How much more?" value={percent} onChange={setPercent} options={[5, 10, 20].map((p) => ({ value: p, label: `${p}%` }))} />
         ) : (
           <Options className="seg fund" label="How much more?" value={more} onChange={setMore} options={MORE.map((m) => ({ value: m, label: `${m}M` }))} />
@@ -342,8 +345,8 @@ export function NeedsTile({ needs, onFund, onShare, onBury, onRetry, onOpen }: N
           </button>
         )}
         {can !== "answer" && (
-          <button type="button" className="btn solid" onClick={() => (can !== "fund" ? onRetry(need) : dive?.shares ? onShare(dive, percent) : onFund(need, more * 1_000_000))}>
-            {can !== "fund" ? "Try again" : dive?.shares ? `Add ${percent}%` : `Fund ${more}M`}
+          <button type="button" className="btn solid" onClick={() => (can !== "fund" ? onRetry(need) : shared ? onShare(shared.id, percent) : onFund(need, more * 1_000_000))}>
+            {can !== "fund" ? "Try again" : shared ? `Add ${percent}%` : `Fund ${more}M`}
           </button>
         )}
       </div>

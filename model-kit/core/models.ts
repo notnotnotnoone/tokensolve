@@ -47,6 +47,10 @@ export interface Pick {
   provider: Provider;
   model: string;
   effort: Effort;
+  /** Why the hiring manager took it, in a few words. */
+  why?: string;
+  /** Set instead when nothing would do, so the run shouldn't be sent. */
+  blocked?: string;
 }
 // What T3 lists right now. Until it's read, the models above.
 let catalog: readonly ModelInfo[] = MODELS;

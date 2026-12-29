@@ -1,6 +1,6 @@
 # Plan budgets and the hiring manager
 
-Date: 2026-12-28. Status: shares approved and started on 2026-12-29. Done: pricing and share-to-dollars in `model-kit/core/wallet.ts`. Launched problems take shares, pause when they're used up, and can be topped up. Searches and automatic sweeps still use tokens. Next: the hiring manager.
+Date: 2026-12-28. Status: shares approved and started on 2026-12-29. Done: pricing and share-to-dollars in `model-kit/core/wallet.ts`. Launched problems take shares, pause when they're used up, and can be topped up. Searches and paper digs take shares too, and Auto is now the hiring manager (see "As built").
 
 Items marked **(my call)** were filled in while writing, not decided by you. Check those first.
 
@@ -88,6 +88,14 @@ Bars are a share of the best score among your linked models, so they still work 
 - **Effort** stays what Balanced uses for each job today, one step higher after a failed try. **(my call)**
 
 Before launch, the app checks that at least one of your chosen plans can pay for a Referee, and tells you if none can.
+
+**As built (2026-12-29).** `model-kit/core/hire.ts` picks, and `backend/models.ts` holds the bars. It differs from the above:
+- "Cheapest" goes by list price, not by what the job cost here before.
+- A tenth of each share is held back for the Referee and rechecker, not an amount based on past checks.
+- There is no check before launch that a Referee can be paid for. The dive parks and says why.
+- Light, Balanced, Strongest and My own are still there. Only Auto hires.
+- A budget in tokens (no dollar figure for a needed plan) keeps to Claude.
+- A dig into a paper takes a quarter of the search's share, up to 1, 2 or 4 by itself.
 
 ## Where the facts come from
 

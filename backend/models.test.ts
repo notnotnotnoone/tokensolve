@@ -2,6 +2,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import type { AnyRole } from "./types.ts";
+import { outlook, type Market, type Situation } from "./models.ts";
 import { choose, LEVELS, optionFor, resolveEffort, selectionFor, providerOf } from "./models.ts";
 import { loadSettings, saveSettings } from "./setup.ts";
 
@@ -35,4 +37,17 @@ test("each provider gets its own option name and real effort values", () => {
   expect(selectionFor({ provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", effort: "max" })).toEqual({ instanceId: "opencode", model: "opencode-go/deepseek-v4.1-flash", options: [{ id: "variant", value: "max" }] });
   expect([providerOf("gemini-4-neon"), resolveEffort("gemini-4-neon", "max")]).toEqual(["antigravity", "xhigh"]);
   expect([resolveEffort("opencode-go/deepseek-v4.1-flash", "medium"), resolveEffort("opencode-go/deepseek-v4.1-flash", "xhigh")]).toEqual(["high", "high"]);
+});
+
+const offer = (model: string, tool: "claude" | "google", score: number, price: number) => ({ pick: { provider: tool === "claude" ? ("claudeAgent" as const) : ("antigravity" as const), model, effort: "high" as const }, name: model, tool, score, price });
+const market: Market = { candidates: () => [offer("claude-opus-5-6", "claude", 84, 11), offer("claude-haiku-5-5", "claude", 63, 2), offer("gemini-4-carbon", "google", 82, 9)], tools: (situation) => situation.shares?.map((s) => s.tool) ?? ["claude"], price: () => 1 };
+const hired = (role: AnyRole, over: Partial<Situation> = {}) => choose({ mode: "auto", models: LEVELS.balanced }, role, { budget: 8_000_000, harder: false, ...over }, market);
+const shares = [{ tool: "claude" as const, window: "five_hour", percent: 10 }, { tool: "google" as const, window: "gemini-weekly", percent: 10 }];
+
+test("auto hires the cheapest model that's smart enough, and checks it from another plan", () => {
+  expect([hired("reader").model, hired("lead").model, hired("lead", { shares }).model]).toEqual(["claude-haiku-5-5", "claude-opus-5-6", "gemini-4-carbon"]);
+  expect(hired("referee", { shares, leadPick: hired("lead", { shares }) }).model).toBe("claude-opus-5-6");
+  expect(hired("lead", { shares, leadPick: hired("lead") }).model).toBe("claude-opus-5-6");
+  expect(hired("lead", { shares: [] }).blocked).toContain("strong enough");
+  expect(outlook({ mode: "auto", models: LEVELS.balanced }, market).can).toMatchObject({ lead: ["claude", "google"], reader: ["claude", "google"] });
 });

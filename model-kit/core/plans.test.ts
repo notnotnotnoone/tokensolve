@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { HOLIDAY, loadPlanSettings, measure, monthlyOf, planLines, planSettingsSchema, reportOf, savePlanSettings, sendReport, type Meters, type Window } from "./plans.ts";
+import { borrowed, HOLIDAY, loadPlanSettings, measure, monthlyOf, planLines, planSettingsSchema, reportOf, savePlanSettings, sendReport, type Meters, type Window } from "./plans.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const window = (id: string, kind: Window["kind"], usedPercent: number, resetsAt = "2027-02-01T00:00:00Z"): Window => ({ id, kind, usedPercent, resetsAt });
@@ -61,4 +61,9 @@ test("a shared report holds figures and listed names only, and goes nowhere with
   // Never the real address, so a test run sends nothing.
   expect(await sendReport(report, "")).toBe(false);
   expect(await sendReport(report, "http://example.com")).toBe(false);
+});
+
+test("other people's figures are used only once enough of them agree there's something to use", () => {
+  const figure = (kind: string, reports: number, plan = "Claude Pro") => ({ plan, kind, value: 0.3, reports });
+  expect(borrowed([figure("five_hour", 3), figure("seven_day", 2), figure("price", 9), figure("five_hour", 9, "Claude Max 5x")], "Claude Pro")).toEqual({ five_hour: 0.3 });
 });
