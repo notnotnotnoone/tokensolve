@@ -1,7 +1,8 @@
 // The only code that talks to T3 Code.
 import { z } from "zod";
 import type { RunCommand } from "./command.ts";
-import type { Pick } from "./models.ts";
+import { createT3Mcp, McpError, type Mcp } from "./mcp.ts";
+import { optionFor, selectionFor, type Pick } from "./models.ts";
 
 export type Seen = "running" | "waiting" | "done" | "failed" | "limit";
 export interface Started {
@@ -13,12 +14,14 @@ export interface Shift {
   threadId: string | null;
   prompt: string;
   title: string;
-  /** Only for a new thread. T3 can't change it afterwards. */
+  /** Used for a new thread, and after `configure` for one that's already going. */
   pick: Pick;
 }
 export interface T3 {
   ensureProject(dir: string, title: string): Promise<void>;
   begin(shift: Shift): Promise<Started>;
+  /** Change which model and effort a thread already running here uses from its next shift. */
+  configure(threadId: string, pick: Pick): Promise<void>;
   look(run: Started): Promise<{ seen: Seen; link: string | null; why: string }>;
   /** A shift that was sent just before the app closed. */
   findByTag(dir: string, tag: string): Promise<Started | null>;
@@ -52,7 +55,7 @@ const shownSchema = z.object({
   error: z.unknown(),
 });
 
-export function createT3(run: RunCommand): T3 {
+export function createT3(run: RunCommand, mcp: Mcp = createT3Mcp(run)): T3 {
   async function ask(args: string[], input?: string): Promise<string> {
     const { code, out, err } = await run(args, input);
     if (code === 0) return out;
@@ -78,8 +81,21 @@ export function createT3(run: RunCommand): T3 {
       }
     },
     async begin({ dir, threadId, prompt, title, pick }) {
-      const args = threadId ? ["thread", "send", threadId, "-"] : ["thread", "start", dir, "-", "--title", title, "--provider", "claudeAgent", "--model", pick.model, "--option", `effort=${pick.effort}`];
+      let args: string[];
+      if (threadId) args = ["thread", "send", threadId, "-"];
+      else {
+        const option = optionFor(pick);
+        args = ["thread", "start", dir, "-", "--title", title, "--provider", pick.provider, "--model", pick.model, "--option", `${option.id}=${option.value}`];
+      }
       return read(startedSchema, await ask([...args, "--json"], prompt));
+    },
+    async configure(threadId, pick) {
+      try {
+        await mcp.call("t3_thread_configure", { threadId, modelSelection: selectionFor(pick) });
+      } catch (error) {
+        if (error instanceof McpError) throw new T3Error(error.kind, error.kind === "not_running" ? "T3 Code isn't open." : error.message);
+        throw error;
+      }
     },
     async look({ threadId }) {
       const { thread, error, messages } = await show(threadId);

@@ -46,6 +46,9 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
     /** A pause before looking again. */
     rest: () => sleep(LOOK_MS),
 
+    /** Switches the model on a thread we're carrying on in, waiting out T3 being closed. */
+    configure: (owner: Owner, threadId: string, pick: Pick): Promise<void> => patiently(owner, () => t3.configure(threadId, pick)),
+
     send: (owner: Owner, { tag, maybeSent, ...shift }: Outgoing): Promise<Started> =>
       patiently(owner, async (retrying) => {
         const look = retrying || maybeSent;

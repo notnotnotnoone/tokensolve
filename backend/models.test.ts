@@ -2,11 +2,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { choose, LEVELS } from "./models.ts";
+import { choose, LEVELS, optionFor, resolveEffort, selectionFor, providerOf } from "./models.ts";
 import { loadSettings, saveSettings } from "./setup.ts";
 
 const M = 1_000_000;
-const own = { ...LEVELS.light, lead: { model: "claude-opus-5", effort: "max" as const } };
+const own = { ...LEVELS.light, lead: { provider: "claudeAgent" as const, model: "claude-opus-5", effort: "max" as const } };
 const auto = (budget: number, harder = false) => choose({ mode: "auto", models: own }, "lead", { budget, harder });
 
 test("auto goes by budget, and up a level when a try failed", () => {
@@ -24,5 +24,15 @@ test("settings start on auto, come back as saved, and still open from the older 
   saveSettings(dir, { ...fresh, mode: "own", models: own });
   expect(loadSettings(dir)).toMatchObject({ mode: "own", models: own });
   writeFileSync(join(dir, "settings.json"), JSON.stringify({ repo: null, name: "Sam", models: { lead: "claude-opus-5-5" } }));
-  expect(loadSettings(dir).models).toMatchObject({ lead: { model: "claude-opus-5-5", effort: "medium" }, scout: LEVELS.balanced.scout });
+  expect(loadSettings(dir).models).toMatchObject({ lead: { provider: "claudeAgent", model: "claude-opus-5-5", effort: "medium" }, scout: LEVELS.balanced.scout });
+});
+test("each provider gets its own option name and real effort values", () => {
+  expect(optionFor({ provider: "claudeAgent", model: "claude-opus-5-6", effort: "max" })).toEqual({ id: "effort", value: "max" });
+  expect(optionFor({ provider: "antigravity", model: "gemini-4-neon", effort: "high" })).toEqual({ id: "thought_level", value: "high" });
+  expect(optionFor({ provider: "antigravity", model: "gemini-4-carbon", effort: "max" })).toEqual({ id: "thought_level", value: "high" });
+  expect(optionFor({ provider: "opencode", model: "opencode-go/deepseek-v4-pro", effort: "low" })).toEqual({ id: "variant", value: "high" });
+  expect(optionFor({ provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", effort: "xhigh" })).toEqual({ id: "variant", value: "high" });
+  expect(selectionFor({ provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", effort: "max" })).toEqual({ instanceId: "opencode", model: "opencode-go/deepseek-v4.1-flash", options: [{ id: "variant", value: "max" }] });
+  expect([providerOf("gemini-4-neon"), resolveEffort("gemini-4-neon", "max")]).toEqual(["antigravity", "xhigh"]);
+  expect([resolveEffort("opencode-go/deepseek-v4.1-flash", "medium"), resolveEffort("opencode-go/deepseek-v4.1-flash", "xhigh")]).toEqual(["high", "high"]);
 });

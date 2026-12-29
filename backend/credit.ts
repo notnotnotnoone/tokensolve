@@ -24,7 +24,7 @@ export const RESULTS_REPO = "math-results";
 const BLANK: Credit = { state: "making", run: null, shift: 0, why: "", title: "", explain: "", already: null, where: "", url: "", message: "", published: null };
 
 /** Always added by the app, so it's never left to an agent to mention. */
-export const disclosure = (name: string) => `AI agents (Claude) found and wrote this proof. ${name || "I"} chose the problem and ran the agents. Lean ${LEAN_VERSION} checked the proof by computer.`;
+export const disclosure = (name: string) => `AI agents found and wrote this proof. ${name || "I"} chose the problem and ran the agents. Lean ${LEAN_VERSION} checked the proof by computer.`;
 
 export function readme(dive: Dive, credit: Credit, name: string): string {
   return [

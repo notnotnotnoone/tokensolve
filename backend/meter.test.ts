@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, expect, test } from "vitest";
-import { countDive } from "./meter.ts";
+import { countDive, type MeterRoots } from "./meter.ts";
 
 let home: string;
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), "meter-"))));
@@ -46,4 +47,82 @@ test("skips a half-written last line, and gives zero with no logs", async () => 
   expect((await count()).spent).toBe(0);
   write(`${LOGS}/s1.jsonl`, prompt("a"), reply("m1"), '{"type":"assist');
   expect((await count()).spent).toBe(112);
+});
+
+const roots = (over: Partial<MeterRoots> = {}): MeterRoots => ({ claudeHome: join(home, "no-claude"), opencodeDb: "", antigravityDirs: [], ...over });
+
+test("counts OpenCode replies, helpers included, once each", async () => {
+  const dbPath = join(home, "opencode.db");
+  const db = new DatabaseSync(dbPath);
+  db.exec("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, parent_id TEXT)");
+  db.exec("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, data TEXT)");
+  const session = db.prepare("INSERT INTO session_v2 VALUES (?, ?, ?)");
+  session.run("root", "C:\\app\\dives", null);
+  session.run("kid", "C:\\app\\dives", "root");
+  session.run("other", "C:\\app\\dives", null);
+  session.run("ab", "C:\\app\\dives", null);
+  const message = db.prepare("INSERT INTO session_message VALUES (?, ?, ?, ?)");
+  const tag = (id: string) => JSON.stringify({ text: `[dive:${id} role:lead shift:1]\nGo` });
+  const tokens = (input: number, output: number, reasoning: number, write: number, read: number) => JSON.stringify({ tokens: { input, output, reasoning, cache: { read, write } } });
+  message.run("u1", "root", "user", tag("a"));
+  message.run("a1", "root", "assistant", tokens(10, 5, 2, 4, 100));
+  message.run("u2", "kid", "user", JSON.stringify({ text: "carry on" }));
+  message.run("a2", "kid", "assistant", tokens(20, 3, 0, 0, 50));
+  message.run("u3", "other", "user", JSON.stringify({ text: "unrelated" }));
+  message.run("a3", "other", "assistant", tokens(999, 999, 0, 0, 999));
+  message.run("u4", "ab", "user", tag("ab"));
+  message.run("a4", "ab", "assistant", tokens(777, 777, 0, 0, 777));
+  db.close();
+  expect(await countDive("C:\\app\\dives", "a", roots({ opencodeDb: dbPath }))).toEqual({ input: 30, cacheWrite: 4, cacheRead: 150, output: 10, spent: 59 });
+});
+
+// Minimal protobuf writer for Antigravity's conversation database.
+const varint = (n: number): number[] => {
+  const out: number[] = [];
+  do {
+    let b = n & 127;
+    n = Math.floor(n / 128);
+    if (n) b |= 128;
+    out.push(b);
+  } while (n);
+  return out;
+};
+const field = (f: number, wire: 0 | 2, value: number | Uint8Array): Buffer => {
+  const head = [...varint(f * 8 + wire)];
+  if (wire === 0) return Buffer.from([...head, ...varint(value as number)]);
+  const body = value as Uint8Array;
+  return Buffer.from([...head, ...varint(body.length), ...body]);
+};
+const usageBytes = (u: { input: number; output: number; cacheRead: number; cacheWrite: number; key: string }) =>
+  Buffer.concat([
+    field(2, 0, u.input),
+    field(5, 0, u.cacheRead),
+    field(4, 0, u.cacheWrite),
+    field(3, 0, u.output),
+    field(11, 2, Buffer.from(u.key, "utf8")),
+  ]);
+const stepMetadata = (u: Parameters<typeof usageBytes>[0]) => field(9, 2, usageBytes(u));
+const genMetadata = (u: Parameters<typeof usageBytes>[0]) => field(1, 2, field(4, 2, usageBytes(u)));
+
+test("counts Antigravity replies, merging the copies its logs keep", async () => {
+  const dir = join(home, "antigravity");
+  mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, "chat-a.db"));
+  db.exec("CREATE TABLE steps (idx INTEGER, metadata BLOB, step_payload BLOB)");
+  db.exec("CREATE TABLE gen_metadata (idx INTEGER, data BLOB)");
+  const u1 = { input: 100, output: 20, cacheRead: 40, cacheWrite: 0, key: "req-1" };
+  const u2 = { input: 50, output: 10, cacheRead: 0, cacheWrite: 5, key: "req-2" };
+  db.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, stepMetadata(u1), Buffer.from("first line [dive:a role:lead shift:1]\nGo"));
+  db.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(1, stepMetadata(u2), Buffer.from("carry on"));
+  db.prepare("INSERT INTO gen_metadata VALUES (?, ?)").run(0, genMetadata({ ...u1, output: 25 }));
+  db.prepare("INSERT INTO gen_metadata VALUES (?, ?)").run(1, genMetadata(u2));
+  db.close();
+  const other = new DatabaseSync(join(dir, "chat-b.db"));
+  other.exec("CREATE TABLE steps (idx INTEGER, metadata BLOB, step_payload BLOB)");
+  other.exec("CREATE TABLE gen_metadata (idx INTEGER, data BLOB)");
+  other.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, stepMetadata({ input: 999, output: 999, cacheRead: 999, cacheWrite: 999, key: "x" }), Buffer.from("unrelated"));
+  other.close();
+  const r = roots({ antigravityDirs: [dir] });
+  expect(await countDive("C:\\app\\dives", "a", r)).toEqual({ input: 150, cacheWrite: 5, cacheRead: 40, output: 35, spent: 194 });
+  expect(await countDive("C:\\app\\dives", "b", r)).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0 });
 });

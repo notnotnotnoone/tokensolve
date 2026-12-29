@@ -3,7 +3,23 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { StartHunt } from "../../backend/hunt.ts";
 import { spread } from "../../backend/odds.ts";
-import { BALANCED_UP_TO, EFFORT_NAMES, EFFORTS, LEVELS, LIGHT_UP_TO, MODELS, MODES, type Effort, type Mode, type Pick } from "../../backend/models.ts";
+import {
+  BALANCED_UP_TO,
+  EFFORT_NAMES,
+  LEVELS,
+  LIGHT_UP_TO,
+  MODELS,
+  MODES,
+  PROVIDERS,
+  PROVIDER_NAMES,
+  effortsFor,
+  findModel,
+  providerOf,
+  resolveEffort,
+  type Effort,
+  type Mode,
+  type Pick,
+} from "../../backend/models.ts";
 import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
@@ -166,7 +182,7 @@ export function CreditSheet({ dive, name, onOpen, onFiles, onPublish, onClose }:
   const credit = dive.credit!;
   const message = [
     credit.message,
-    "How it was made: AI agents (Claude) found and wrote this proof. I chose the problem and ran the agents. Lean checked the proof by computer.",
+    "How it was made: AI agents found and wrote this proof. I chose the problem and ran the agents. Lean checked the proof by computer.",
     credit.published && `Files: ${credit.published}`,
     name,
   ]
@@ -326,16 +342,27 @@ export function SettingsSheet({ settings, onSave, onClose }: { settings: AppStat
               return (
                 <div key={role}>
                   <span>{label}</span>
-                  <select aria-label={`${label}: model`} value={model} onChange={(event) => change(role, { model: event.target.value })}>
-                    {!MODELS.some(([id]) => id === model) && <option value={model}>{model}</option>}
-                    {MODELS.map(([id, title]) => (
-                      <option key={id} value={id}>
-                        {title}
-                      </option>
+                  <select
+                    aria-label={`${label}: model`}
+                    value={model}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      change(role, { provider: providerOf(next), model: next, effort: resolveEffort(next, effort) });
+                    }}
+                  >
+                    {!findModel(model) && <option value={model}>{model}</option>}
+                    {PROVIDERS.map((provider) => (
+                      <optgroup key={provider} label={PROVIDER_NAMES[provider]}>
+                        {MODELS.filter((m) => m.provider === provider).map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
-                  <select aria-label={`${label}: effort`} value={effort} onChange={(event) => change(role, { effort: event.target.value as Effort })}>
-                    {EFFORTS.map((value) => (
+                  <select aria-label={`${label}: effort`} value={resolveEffort(model, effort)} onChange={(event) => change(role, { effort: event.target.value as Effort })}>
+                    {effortsFor(model).map((value) => (
                       <option key={value} value={value}>
                         {EFFORT_NAMES[value]}
                       </option>

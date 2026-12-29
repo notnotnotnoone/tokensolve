@@ -33,6 +33,8 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
     /** Runs that get cut off by the plan's limit before doing anything. */
     limited: 0,
     leftovers: 0,
+    /** Model switches asked for on threads that were already going. */
+    configured: [] as { threadId: string; pick: Pick }[],
   };
 
   const nth = (key: string) => {
@@ -76,6 +78,10 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
   const t3: T3 = {
     async ensureProject() {
       awake();
+    },
+    async configure(threadId, pick) {
+      awake();
+      world.configured.push({ threadId, pick });
     },
     async begin({ threadId, prompt, pick }) {
       awake();

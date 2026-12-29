@@ -70,7 +70,12 @@ check("launched cards leave the board", (await page.locator(".proposal").count()
 // Credit
 await button("Settings", true).click();
 await page.fill("#your-name", "Sam Example");
+await button("Strongest", true).click();
 await shot("5-settings");
+const leadModel = page.getByLabel("Works on the proof: model");
+check("models come from Claude, Gemini and DeepSeek", (await leadModel.locator("optgroup").count()) === 3);
+await leadModel.selectOption("opencode-go/deepseek-v4.1-flash");
+check("effort choices follow the model", JSON.stringify(await page.getByLabel("Works on the proof: effort").locator("option").allInnerTexts()) === JSON.stringify(["Low", "High", "Max"]));
 await button("Strongest", true).click();
 await page.getByLabel("Reads papers: effort").selectOption("low");
 check("changing a job makes the set your own", (await button("My own", true).getAttribute("aria-pressed")) === "true");
@@ -84,7 +89,7 @@ await shot("6-solved");
 await button("Write it up").click();
 await button("Get credit for it").click();
 await wait("1. Put it on your GitHub");
-check("the message says AI did it, and has your name", /AI agents \(Claude\)[\s\S]*Sam Example/.test(await page.locator(".message-box").innerText()));
+check("the message says AI did it, and has your name", /AI agents found and wrote this proof[\s\S]*Sam Example/.test(await page.locator(".message-box").innerText()));
 await button("Look at the files first").click();
 await button("Publish", true).click();
 await button("Yes, make it public").click();

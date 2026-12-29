@@ -17,7 +17,7 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 1. **Solve problems:** a scout finds open problems, and three others separately guess the odds. You pick cards and set a budget.
 2. **Disprove papers:** sweep many papers for false claims, or get a short list to dig into.
 3. **Every win needs two yeses:** Lean accepts the proof, and a fresh Referee agrees it answers the problem.
-4. **Models:** Auto picks a model and effort for each job by budget, and steps up when a try fails. Settings also has three ready-made sets, or you pick each one.
+4. **Models:** Auto picks a model and effort for each job by budget, and steps up when a try fails. Settings also has three ready-made sets, or you pick each one from Claude, Gemini and DeepSeek. A problem's Lead thread switches model in place when its pick changes, keeping its notes and history. Budgets count tokens for all three providers.
 5. **Credit:** an agent checks it's still new and writes it up. You publish it to a public `math-results` repo and send the message yourself. It always says AI did the math.
 
 ## Where things are

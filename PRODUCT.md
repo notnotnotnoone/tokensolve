@@ -31,7 +31,7 @@ Point a swarm at unsolved math and get proofs that a computer has checked. The u
 
 ## Unproven
 
-- Counting tokens for Codex dives. Driving T3 Code and counting Claude tokens both work (`docs/findings/`).
+- Counting tokens for Codex dives. Driving T3 Code and counting Claude, Gemini and DeepSeek tokens work.
 
 ## Evidence on Hand
 

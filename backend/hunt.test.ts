@@ -274,7 +274,7 @@ describe("credit", () => {
     const puts = sent.filter((c) => c.args.includes("PUT"));
     expect(puts).toHaveLength(3);
     const text = Buffer.from(JSON.parse(puts.at(-1)!.input!).content, "base64").toString();
-    expect(text).toContain("AI agents (Claude) found and wrote this proof. Sam chose the problem");
+    expect(text).toContain("AI agents found and wrote this proof. Sam chose the problem");
     expect(a.library.get(a.id)!.credit!.published).toBe(`https://github.com/me/math-results/tree/HEAD/odd-sums-${a.id}`);
   });
   test("won't quietly publish to a private repo", async () => {

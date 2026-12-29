@@ -1,13 +1,14 @@
 import { expect, test } from "vitest";
 import type { Result } from "./command.ts";
 import { createT3 } from "./t3.ts";
+import type { Pick } from "./models.ts";
 
 const ok = (value: unknown): Result => ({ code: 0, out: JSON.stringify(value), err: "" });
 const thread = (over = {}) => ({ threadId: "t", title: "x", link: "[x](t3)", status: "completed", latestRunId: "r1", activeRunId: null, pendingRequestCount: 0, pendingBackgroundTasks: [], ...over });
 const shown = (over = {}, more = {}) => ok({ thread: thread(over), messages: [], error: null, ...more });
 const run = { threadId: "t", runId: "r1" };
 const looking = async (answer: Result) => (await createT3(async () => answer).look(run)).seen;
-const shift = { dir: "C:\\d", threadId: null, prompt: 'a "b" 50%\nc', title: "T", pick: { model: "m", effort: "high" as const } };
+const shift = { dir: "C:\\d", threadId: null, prompt: 'a "b" 50%\nc', title: "T", pick: { provider: "claudeAgent" as const, model: "m", effort: "high" as const } };
 
 test("sends the prompt through stdin, never as an argument", async () => {
   const calls: [string[], string | undefined][] = [];
@@ -17,6 +18,23 @@ test("sends the prompt through stdin, never as an argument", async () => {
   expect(calls[0][0].join(" ")).not.toContain("50%");
   expect(calls[0][0].join(" ")).toContain("--provider claudeAgent --model m --option effort=high");
   expect(calls[0][1]).toBe(shift.prompt);
+});
+test("starts threads on the chosen provider, using that provider's option name", async () => {
+  const calls: string[][] = [];
+  const t3 = createT3(async (args) => (calls.push(args), ok(run)));
+  await t3.begin({ ...shift, pick: { provider: "antigravity", model: "gemini-4-neon", effort: "max" } });
+  expect(calls[0].join(" ")).toContain("--provider antigravity --model gemini-4-neon --option thought_level=xhigh");
+  await t3.begin({ ...shift, pick: { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", effort: "high" } });
+  expect(calls[1].join(" ")).toContain("--provider opencode --model opencode-go/deepseek-v4.1-flash --option variant=high");
+});
+test("switches the model of a thread that is already going through T3's tools", async () => {
+  const calls: [string, unknown][] = [];
+  const t3 = createT3(async () => ok(run), { async call(tool, args) { calls.push([tool, args]); return { sequence: 1 }; } });
+  const pick: Pick = { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", effort: "low" };
+  await t3.configure("t", pick);
+  expect(calls).toEqual([
+    ["t3_thread_configure", { threadId: "t", modelSelection: { instanceId: "opencode", model: "opencode-go/deepseek-v4.1-flash", options: [{ id: "variant", value: "low" }] } }],
+  ]);
 });
 test("reads each state of a thread", async () => {
   expect(await looking(shown())).toBe("done");

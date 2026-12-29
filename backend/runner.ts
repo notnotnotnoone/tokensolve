@@ -79,11 +79,11 @@ export function createRunner(parts: RunnerParts) {
     }
     const run = dive.run!;
     const pick = run.pick ?? pickFor(dive, role);
-    // T3 can't switch the model of a thread, so a different pick means a new Lead who takes over from the notes.
-    const thread = role === "lead" && (!dive.leadPick || samePick(dive.leadPick, pick)) ? dive.leadThread : null;
-    const takeover = role === "lead" && dive.leadThread !== null && !thread;
+    // The Lead keeps its thread. When the pick changes, T3 switches that thread's model in place.
+    const thread = role === "lead" ? dive.leadThread : null;
+    if (role === "lead" && thread && !(dive.leadPick && samePick(dive.leadPick, pick))) await shifts.configure(ownerOf(id), thread, pick);
     const dir = role === "referee" ? refereeFolder(id) : folder(id);
-    const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir), takeover });
+    const prompt = parts.prompt(role, dive, { dir, shift: run.shift, tag: run.tag, history: library.history(), checkCommand: parts.checkCommand(dir) });
     const started = await shifts.send(ownerOf(id), {
       tag: run.tag,
       prompt,

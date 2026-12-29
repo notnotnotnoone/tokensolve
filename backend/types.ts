@@ -1,14 +1,18 @@
 // The shapes every part shares.
 import { z } from "zod";
 import type { HuntRole } from "./hunt.ts";
-import { EFFORTS } from "./models.ts";
+import { EFFORTS, PROVIDERS } from "./models.ts";
 
 export const ROLES = ["translator", "lead", "oracle", "referee"] as const;
 export type Role = (typeof ROLES)[number];
 /** Everyone who needs a model picked for them. */
 export type AnyRole = Role | HuntRole | "writer";
 
-export const pickSchema = z.object({ model: z.string().regex(/^[\w.-]{1,80}$/, "That model name doesn't look right"), effort: z.enum(EFFORTS) });
+export const pickSchema = z.object({
+  provider: z.enum(PROVIDERS).default("claudeAgent"),
+  model: z.string().regex(/^[\w./-]{1,120}$/, "That model name doesn't look right"),
+  effort: z.enum(EFFORTS),
+});
 
 /** What the Lead writes at the end of every shift. */
 export const reportSchema = z.object({
