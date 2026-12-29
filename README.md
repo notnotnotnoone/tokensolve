@@ -36,7 +36,7 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 
 Everything is saved in `%APPDATA%\Math Harness`, or `~/Library/Application Support/Math Harness` on a Mac.
 
-A release is made by pushing a tag such as `v0.1.0`. GitHub builds, tests and publishes both versions.
+To make a release, raise the version in `package.json`, push a tag such as `v0.2.0`, and if no build starts, run `gh workflow run release.yml --ref v0.2.0`. GitHub builds, tests and publishes both versions.
 
 ## Test it
 
