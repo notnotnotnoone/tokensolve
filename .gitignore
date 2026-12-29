@@ -4,3 +4,5 @@ dist/
 .impeccable/
 dist-app/
 .wrangler/
+release/
+shots/

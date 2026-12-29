@@ -7,7 +7,9 @@ import type { RunCommand } from "./command.ts";
 import { LEVELS, MODES } from "./models.ts";
 import { pickSchema, type AnyRole } from "./types.ts";
 
-export const T3_COMMAND = join(homedir(), ".t3", "bin", "t3.cmd");
+const t3Bin = join(homedir(), ".t3", "bin", process.platform === "win32" ? "t3.cmd" : "t3");
+/** Off Windows, fall back to whatever `t3` is on the PATH. */
+export const T3_COMMAND = process.platform === "win32" || existsSync(t3Bin) ? t3Bin : "t3";
 
 /** Older settings files only had the model's name. */
 const savedPick = z.preprocess((saved) => (typeof saved === "string" ? { model: saved, effort: "medium" } : saved), pickSchema);

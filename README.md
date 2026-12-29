@@ -2,6 +2,10 @@
 
 Finds unsolved math problems, points AI agents at them, and gets you credit for what they solve. Agents work in T3 Code. Lean checks their proofs on GitHub's computers, so you don't install it.
 
+## Get it
+
+Download the latest zip from the Releases page. [Release notes](docs/release-notes.md) say how to open it on each system.
+
 ## Run it
 
 ```
@@ -30,7 +34,9 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 - `src/`, `electron/`: the window
 - `docs/problem-suite.md`: how to test it with real agents
 
-Everything is saved in `%APPDATA%\Math Harness`.
+Everything is saved in `%APPDATA%\Math Harness`, or `~/Library/Application Support/Math Harness` on a Mac.
+
+A release is made by pushing a tag such as `v0.1.0`. GitHub builds, tests and publishes both versions.
 
 ## Test it
 

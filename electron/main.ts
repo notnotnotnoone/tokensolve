@@ -1,6 +1,6 @@
 // The desktop window around the engine. `--fake` runs a demo with stand-in agents, for free.
 import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { z } from "zod";
@@ -26,6 +26,9 @@ import { launchSchema, shareSchema } from "../backend/types.ts";
 import { toolOf } from "../model-kit/core/wallet.ts";
 import { MODELS } from "../backend/models.ts";
 import type { AppState, Commands, Reply } from "../src/lib/api.ts";
+
+// A Mac app opened from the Dock doesn't get your terminal's PATH, so gh, t3 and node go missing.
+if (process.platform === "darwin") process.env.PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin")].join(":");
 
 const fake = process.argv.includes("--fake");
 const home = fake ? mkdtempSync(join(tmpdir(), "math-harness-demo-")) : (process.env.MATH_HARNESS_HOME ?? join(app.getPath("appData"), "Math Harness"));
