@@ -32,6 +32,9 @@ const check = (what, ok) => {
   console.log(ok ? "PASS" : "FAIL", what);
 };
 
+// Saving goes to the app and back, which a slow machine hasn't finished the instant after a click.
+const appears = (what) => what.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+
 // Find problems
 await wait("What should it look for?");
 await shot("1-first-run");
@@ -41,15 +44,15 @@ check("each plan shows what it has left", await page.getByText("Up to $24").isVi
 await button("Change plans or fix a figure").click();
 const editor = page.getByRole("dialog", { name: "Your plans" });
 await editor.getByLabel("Add another plan").selectOption("ChatGPT Plus");
-check("an added plan shows up", await editor.getByRole("button", { name: "Remove ChatGPT Plus" }).isVisible());
+check("an added plan shows up", await appears(editor.getByRole("button", { name: "Remove ChatGPT Plus" })));
 await editor.getByLabel("Which plan").selectOption("Claude Pro");
 await editor.getByLabel(/Real use it buys/).fill("434");
 await editor.getByRole("button", { name: "Save my figure" }).click();
-check("your own figure is kept", await editor.getByRole("button", { name: "Undo Claude Pro" }).isVisible());
+check("your own figure is kept", await appears(editor.getByRole("button", { name: "Undo Claude Pro" })));
 await editor.getByLabel("First day").fill("2020-01-01");
 await editor.getByLabel("Last day").fill("2099-01-01");
 await editor.getByRole("button", { name: "Add offer" }).click();
-check("an offer can be added", await editor.getByRole("button", { name: "Remove the Anthropic offer" }).waitFor({ timeout: 5000 }).then(() => true, () => false));
+check("an offer can be added", await appears(editor.getByRole("button", { name: "Remove the Anthropic offer" })));
 check("sharing starts off", !(await editor.getByRole("checkbox", { name: /Share what/ }).isChecked()));
 await shot("1c-your-plans");
 await editor.getByRole("button", { name: "Undo Claude Pro" }).click();
