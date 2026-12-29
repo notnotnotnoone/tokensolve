@@ -8,8 +8,10 @@ import { countDive, type MeterRoots } from "./meter.ts";
 let home: string;
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), "meter-"))));
 
-const LOGS = "projects/C--app-dives";
-const count = (id = "a") => countDive("C:\\app\\dives", id, home);
+// A full path on whichever system runs the tests, and the folder Claude would name after it.
+const DIVES = process.platform === "win32" ? "C:\\app\\dives" : "/app/dives";
+const LOGS = `projects/${DIVES.replace(/[^a-zA-Z0-9]/g, "-")}`;
+const count = (id = "a") => countDive(DIVES, id, home);
 const write = (path: string, ...lines: unknown[]) => {
   const file = join(home, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -58,10 +60,10 @@ test("counts OpenCode replies, helpers included, once each", async () => {
   db.exec("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, parent_id TEXT)");
   db.exec("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, data TEXT)");
   const session = db.prepare("INSERT INTO session_v2 VALUES (?, ?, ?)");
-  session.run("root", "C:\\app\\dives", null);
-  session.run("kid", "C:\\app\\dives", "root");
-  session.run("other", "C:\\app\\dives", null);
-  session.run("ab", "C:\\app\\dives", null);
+  session.run("root", DIVES, null);
+  session.run("kid", DIVES, "root");
+  session.run("other", DIVES, null);
+  session.run("ab", DIVES, null);
   const message = db.prepare("INSERT INTO session_message VALUES (?, ?, ?, ?)");
   const tag = (id: string) => JSON.stringify({ text: `[dive:${id} role:lead shift:1]\nGo` });
   const tokens = (input: number, output: number, reasoning: number, write: number, read: number) => JSON.stringify({ tokens: { input, output, reasoning, cache: { read, write } } });
@@ -74,7 +76,7 @@ test("counts OpenCode replies, helpers included, once each", async () => {
   message.run("u4", "ab", "user", tag("ab"));
   message.run("a4", "ab", "assistant", tokens(777, 777, 0, 0, 777));
   db.close();
-  expect(await countDive("C:\\app\\dives", "a", roots({ opencodeDb: dbPath }))).toMatchObject({ input: 30, cacheWrite: 4, cacheRead: 150, output: 10, spent: 59 });
+  expect(await countDive(DIVES, "a", roots({ opencodeDb: dbPath }))).toMatchObject({ input: 30, cacheWrite: 4, cacheRead: 150, output: 10, spent: 59 });
 });
 
 // Minimal protobuf writer for Antigravity's conversation database.
@@ -124,8 +126,8 @@ test("counts Antigravity replies, merging the copies its logs keep", async () =>
   other.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, stepMetadata({ input: 999, output: 999, cacheRead: 999, cacheWrite: 999, key: "x" }), Buffer.from("unrelated"));
   other.close();
   const r = roots({ antigravityDirs: [dir] });
-  expect(await countDive("C:\\app\\dives", "a", r)).toMatchObject({ input: 150, cacheWrite: 5, cacheRead: 40, output: 35, spent: 194 });
+  expect(await countDive(DIVES, "a", r)).toMatchObject({ input: 150, cacheWrite: 5, cacheRead: 40, output: 35, spent: 194 });
   // The second call names no model, so it goes with the one the conversation did name.
-  expect((await countDive("C:\\app\\dives", "a", r)).used).toMatchObject([{ tool: "google", model: "gemini-4-neon", input: 150 }]);
-  expect(await countDive("C:\\app\\dives", "b", r)).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0, used: [] });
+  expect((await countDive(DIVES, "a", r)).used).toMatchObject([{ tool: "google", model: "gemini-4-neon", input: 150 }]);
+  expect(await countDive(DIVES, "b", r)).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0, used: [] });
 });
