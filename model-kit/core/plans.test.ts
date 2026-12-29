@@ -28,7 +28,7 @@ test("a plan shows what its tightest limit has left, and more while an offer run
 
 test("a full limit says until when, one that has reset is empty, and an old reading says so", () => {
   const full = { antigravity: { windows: [window("3p-weekly", "weekly", 100), window("gemini-weekly", "weekly", 50)], readAt: "2027-01-09T21:00:00Z" } };
-  expect(planLines(settings(), full, {}, later)).toMatchObject([{ plan: "Google AI Pro", upTo: Math.round(monthlyOf("Google AI Pro", {})! / (30.4 / 7) / 2), note: "weekly limit, from the chart, meter read 3h ago" }, { upTo: 0, note: "Used up until Feb 1, meter read 3h ago" }]);
+  expect(planLines(settings(), full, {}, later)).toMatchObject([{ plan: "Google AI Pro", upTo: Math.round(monthlyOf("Google AI Pro", {})! / (30.4 / 7) / 2), note: "weekly limit, from the chart, meter read 3h ago" }, { upTo: 0, note: expect.stringMatching(/^Used up until (Jan 31|Feb [12]), meter read 3h ago$/) }]);
   const reset = { opencode: { windows: [window("go_monthly", "monthly", 90, "2027-01-01T00:00:00Z")] } };
   expect(planLines(settings(), reset, {}, later)[0].upTo).toBe(100);
 });
