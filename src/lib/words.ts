@@ -58,7 +58,10 @@ export function phaseText(dive: Dive): string {
   }
 }
 
-const PLAN_NAMES: Record<string, string> = { claude: "Claude", google: "Gemini", opencode: "OpenCode", other: "other plans" };
+export const PLAN_NAMES: Record<string, string> = { claude: "Claude", google: "Gemini", opencode: "OpenCode", other: "other plans" };
+
+/** "30% of Claude". */
+export const shareText = (shares: NonNullable<Dive["shares"]>): string => shares.map((s) => `${Math.round(s.percent * 10) / 10}% of ${PLAN_NAMES[s.tool]}`).join(" and ");
 
 /** "$3.10 on Claude, $0.40 on OpenCode". Empty when nothing has been priced. */
 export function workText(cost: Dive["cost"]): string {

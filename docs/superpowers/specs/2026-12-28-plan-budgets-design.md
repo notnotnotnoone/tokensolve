@@ -1,6 +1,6 @@
 # Plan budgets and the hiring manager
 
-Date: 2026-12-28. Status: shares approved and started on 2026-12-29. Done: pricing and share-to-dollars in `model-kit/core/wallet.ts`. Each dive now counts and shows its dollars per plan. Next: stopping on them, then the share sliders. Hunts still count tokens only.
+Date: 2026-12-28. Status: shares approved and started on 2026-12-29. Done: pricing and share-to-dollars in `model-kit/core/wallet.ts`. Launched problems take shares, pause when they're used up, and can be topped up. Searches and automatic sweeps still use tokens. Next: the hiring manager.
 
 Items marked **(my call)** were filled in while writing, not decided by you. Check those first.
 

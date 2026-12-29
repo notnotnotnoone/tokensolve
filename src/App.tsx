@@ -7,6 +7,8 @@ import { Looking, PaperSweep, Proposals, type HuntActions } from "./components/P
 import { CreditSheet, HuntForm, HuntSheet, SettingsSheet, WinsSheet, type Start } from "./components/Sheets";
 import { HistoryTile, LiveTile, NeedsTile, ProblemTile, type Need } from "./components/Tiles";
 import { PlansContext } from "../model-kit/ui/Plans";
+import type { Share } from "../model-kit/core/wallet.ts";
+import { moneyOf } from "./components/Budget";
 import { Sheet, SheetNoticeContext } from "./components/ui";
 import type { AppState, Commands } from "./lib/api";
 import { huntNeeds, huntStatus, needsYou } from "./lib/words";
@@ -73,6 +75,7 @@ export default function App() {
 
   setCatalog(state.catalog);
   const { dives } = state;
+  const money = moneyOf(state);
   const hunts = state.hunts.filter((h) => !h.closed);
   const mine = dives.filter((d) => !d.huntId);
   const hunt = hunts.find((h) => h.id === tab) ?? (tab === OWN && mine.length ? null : (hunts[0] ?? null));
@@ -109,7 +112,7 @@ export default function App() {
   let left = (
     <section className="tile proposals first-run">
       <h2>What should it look for?</h2>
-      <HuntForm problem={state.problem} onStart={start} />
+      <HuntForm problem={state.problem} money={money} onStart={start} />
     </section>
   );
   if (shown) {
@@ -124,14 +127,14 @@ export default function App() {
       onClose: () => void call("closeHunt", { id }),
       onOpen: open,
     };
-    const launch = async (items: string[], tokens: number) => {
-      const reply = await call("launchCards", { id, items, tokens });
+    const launch = async (items: string[], tokens: number, shares?: Share[]) => {
+      const reply = await call("launchCards", { id, items, tokens, shares });
       if (reply.ok) setFocus(reply.id ?? null);
       return reply.ok;
     };
     if (hunt.kind === "sweep") left = <PaperSweep key={id} hunt={hunt} dives={here} onDig={(paper) => void launch([paper], PROMOTED)} onPick={pick} {...actions} />;
     else if (!hunt.problems.length && phaseOf(hunt) !== "ready") left = <Looking hunt={hunt} {...actions} />;
-    else left = <Proposals key={id} hunt={hunt} launched={new Set(here.map((d) => d.from!))} onLaunch={launch} {...actions} />;
+    else left = <Proposals key={id} hunt={hunt} launched={new Set(here.map((d) => d.from!))} money={money} onLaunch={launch} {...actions} />;
   }
 
   return (
@@ -181,10 +184,11 @@ export default function App() {
         <main className="scroll">
           <div className="board hunt-board">
             {left}
-            <LiveTile running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} />
+            <LiveTile limits={state.limits} running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} />
             <NeedsTile
               needs={needs}
               onFund={(need, tokens) => void ("dive" in need ? call("fund", { id: need.dive.id, tokens }) : call("fundHunt", { id: need.hunt.id, tokens }))}
+              onShare={(dive, percent) => void call("addShare", { id: dive.id, percent })}
               onBury={(dive) => void call("bury", { id: dive.id })}
               onRetry={(need) => void ("dive" in need ? call("retry", { id: need.dive.id }) : call("retryHunt", { id: need.hunt.id }))}
               onOpen={open}
@@ -193,7 +197,7 @@ export default function App() {
           </div>
         </main>
 
-        {sheet === "hunt" && <HuntSheet problem={state.problem} onStart={start} onClose={close} />}
+        {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} />}
         {sheet === "settings" && <SettingsSheet settings={state.settings} onSave={async (next) => (await call("saveSettings", next)).ok} onClose={close} />}
         {sheet === "wins" && (
           <WinsSheet

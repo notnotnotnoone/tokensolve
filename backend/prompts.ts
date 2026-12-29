@@ -47,7 +47,8 @@ function fill(folder: string, file: string, tag: string, values: Record<string, 
 export function loadPrompts(folder: string): MakePrompt {
   return (role, dive, info) => {
     const file = role === "referee" ? (dive.phase === "checking_statement" ? "referee-statement" : "referee-proof") : role;
-    const left = Math.max(0, dive.budget - dive.spent);
+    // With shared plans the token figure is only a guess, so it never reads as used up.
+    const left = Math.max(dive.shares ? 500_000 : 0, dive.budget - dive.spent);
     const past = info.history.filter((d) => d.id !== dive.id).slice(0, 20);
     const oracle = role === "lead" && dive.lifelineUsed && existsSync(join(info.dir, "oracle.md"));
     const values: Record<string, string> = {

@@ -19,7 +19,9 @@ import { createRunner } from "../backend/runner.ts";
 import { findCloud, loadSettings, saveSettings, settingsSchema, T3_COMMAND } from "../backend/setup.ts";
 import { createShifts } from "../backend/shifts.ts";
 import { createT3 } from "../backend/t3.ts";
-import { launchSchema } from "../backend/types.ts";
+import { launchSchema, shareSchema } from "../backend/types.ts";
+import { toolOf } from "../model-kit/core/wallet.ts";
+import { MODELS } from "../backend/models.ts";
 import type { AppState, Commands, Reply } from "../src/lib/api.ts";
 
 const fake = process.argv.includes("--fake");
@@ -30,7 +32,8 @@ app.setPath("userData", join(home, "window"));
 const one = z.object({ id: z.string() });
 const tokens = z.number().positive().max(200_000_000);
 const funding = one.extend({ tokens });
-const cards = funding.extend({ items: z.array(z.string()).min(1).max(20) });
+const cards = funding.extend({ items: z.array(z.string()).min(1).max(20), shares: launchSchema.shape.shares });
+const sharing = one.extend({ percent: shareSchema.shape.percent });
 const chosen = settingsSchema.omit({ repo: true });
 
 async function start(): Promise<void> {
@@ -46,8 +49,10 @@ async function start(): Promise<void> {
     antigravity: { windows: [{ id: "gemini-weekly", kind: "weekly", usedPercent: 0 }] },
   };
   const readings = [0, 1].map((i) => ({ at: i + 1, limit: "five_hour", percent: i * 50, resetsAt: 600 }));
-  const kit = createModelKit(home, fake ? { meters: pretend, scan: { readings, spend: [{ at: 2, usd: 15, model: "demo" }] } } : undefined);
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state() });
+  // Cheap on purpose, so a whole demo plan comes to a sensible number of tokens.
+  const prices = Object.fromEntries(MODELS.filter((m) => m.provider === "claudeAgent").map((m) => [m.id, { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.6 }]));
+  const kit = createModelKit(home, fake ? { meters: pretend, scan: { readings, spend: [{ at: 2, usd: 15, model: "demo" }] }, prices } : undefined);
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state(), dollarsPerMillion: kit.dollarsPerMillion(choose(settings, "lead", { budget: 8_000_000, harder: false }).model) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
 
   const gh = command("gh");
@@ -92,7 +97,14 @@ async function start(): Promise<void> {
   // Read each time, so a new choice applies from the next shift.
   const pick: Choose = (role, situation) => choose(settings, role, situation);
   const shared = { library, divesDir, shifts, count: world.count, now: Date.now, choose: pick, onChange };
-  const runner = createRunner({ ...shared, prompt, lean: world.lean, checkCommand: world.checkCommand, sleep: world.sleep });
+  const runner = createRunner({
+    ...shared,
+    prompt,
+    lean: world.lean,
+    checkCommand: world.checkCommand,
+    sleep: world.sleep,
+    broke: (dive, { provider, model }) => kit.broke(dive.shares!, dive.cost?.usd ?? {}, toolOf(provider, model), model),
+  });
   const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), launch: runner.launch });
   const credit = createCredit({ ...shared, prompt, gh: world.gh, name: () => settings.name });
 
@@ -113,14 +125,18 @@ async function start(): Promise<void> {
     retryHunt: (args) => hunter.retry(one.parse(args).id),
     closeHunt: (args) => hunter.close(one.parse(args).id),
     launchCards: (args) => {
-      const { id, items, tokens } = cards.parse(args);
-      return items.map((item) => hunter.dive(id, item, tokens))[0];
+      const { id, items, tokens, shares } = cards.parse(args);
+      return items.map((item) => hunter.dive(id, item, tokens, false, shares))[0];
     },
     launch: (args) => runner.launch(launchSchema.parse(args)),
     stop: (args) => runner.stop(one.parse(args).id),
     fund: (args) => {
       const { id, tokens } = funding.parse(args);
       runner.fund(id, tokens);
+    },
+    addShare: (args) => {
+      const { id, percent } = sharing.parse(args);
+      runner.addShare(id, percent);
     },
     bury: (args) => runner.bury(one.parse(args).id),
     retry: (args) => runner.retry(one.parse(args).id),

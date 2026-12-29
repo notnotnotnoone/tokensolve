@@ -7,7 +7,8 @@ import { oddsAt, spread, type Guess } from "../../backend/odds.ts";
 import type { Dive } from "../../backend/types.ts";
 import { compactTokens, friendColor } from "../lib/model";
 import { ENDINGS, hostOf, KINDS } from "../lib/words";
-import { along, BudgetSlider, budgetAt, MAX, MIN } from "./Budget";
+import { along, BudgetSlider, budgetAt, MAX, MIN, ShareSliders, useShares, type Money } from "./Budget";
+import type { Share } from "../../model-kit/core/wallet.ts";
 import { Menu, Options } from "./ui";
 
 const STEPS = 32;
@@ -17,7 +18,7 @@ function OddsGraph({ guesses, millions }: { guesses: Guess[]; millions: number }
   const points = Array.from({ length: STEPS + 1 }, (_, i) => ({ x: (i / STEPS) * 100, ...spread(guesses, budgetAt(i / STEPS)) }));
   const line = (key: "solve" | "low" | "high") => points.map((p) => `${p.x},${100 - p[key] * 100}`);
   const now = spread(guesses, millions);
-  const spot = { "--x": `${along(millions) * 100}%`, "--y": `${now.solve * 100}%`, "--wall": `${now.wall * 100}%` } as CSSProperties;
+  const spot = { "--x": `${Math.min(1, Math.max(0, along(millions))) * 100}%`, "--y": `${now.solve * 100}%`, "--wall": `${now.wall * 100}%` } as CSSProperties;
   return (
     <span className="graph" style={spot} aria-hidden="true">
       <b />
@@ -89,8 +90,9 @@ const Ghost = ({ i }: { i: number }) => (
 
 type Sort = "odds" | "tries" | "full";
 
-export function Proposals({ hunt, launched, onLaunch, ...actions }: { hunt: Hunt; launched: Set<string>; onLaunch: (items: string[], tokens: number) => Promise<boolean> } & HuntActions) {
-  const [millions, setMillions] = useState(8);
+export function Proposals({ hunt, launched, money, onLaunch, ...actions }: { hunt: Hunt; launched: Set<string>; money: Money | null; onLaunch: (items: string[], tokens: number, shares?: Share[]) => Promise<boolean> } & HuntActions) {
+  const [tokenMillions, setMillions] = useState(8);
+  const shares = useShares(money);
   /** Cards only change places once you let go of the slider. */
   const [settled, setSettled] = useState(8);
   const [sort, setSort] = useState<Sort>("odds");
@@ -110,6 +112,11 @@ export function Proposals({ hunt, launched, onLaunch, ...actions }: { hunt: Hunt
   });
   const chosen = ready.filter((p) => picked.includes(p.id));
   const latest = ready.find((p) => p.id === picked.at(-1));
+  // With shares, the odds are for each ticked problem's part. It can fall off the graph's end, and the figure stays honest.
+  const millions = shares ? shares.millions / Math.max(1, chosen.length) : tokenMillions;
+  const settle = () => {
+    if (millions !== settled) rearrange(() => setSettled(millions));
+  };
 
   function rearrange(change: () => void) {
     if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches || moving.current) return change();
@@ -223,31 +230,25 @@ export function Proposals({ hunt, launched, onLaunch, ...actions }: { hunt: Hunt
       </p>
 
       <div className="spend">
-        <BudgetSlider
-          id="budget"
-          label="Budget for each"
-          millions={millions}
-          onChange={setMillions}
-          onSettle={() => {
-            if (millions !== settled) rearrange(() => setSettled(millions));
-          }}
-        />
+        {shares ? <ShareSliders id="budget" shares={shares} onSettle={settle} /> : <BudgetSlider id="budget" label="Budget for each" millions={tokenMillions} onChange={setMillions} onSettle={settle} />}
         <button
           type="button"
           className="btn solid launch"
-          disabled={!chosen.length || busy}
+          disabled={!chosen.length || busy || (shares !== null && !shares.ready)}
           onClick={() => {
             setBusy(true);
+            const part = shares?.split(chosen.length);
             void onLaunch(
               chosen.map((p) => p.id),
-              millions * 1_000_000,
+              part?.tokens ?? tokenMillions * 1_000_000,
+              part?.shares,
             ).then((ok) => {
               setBusy(false);
               if (ok) setPicked([]);
             });
           }}
         >
-          {chosen.length ? `Launch ${chosen.length} for ${chosen.length * millions}M` : "Pick some to launch"}
+          {chosen.length ? `Launch ${chosen.length} for ${shares ? shares.text : `${chosen.length * tokenMillions}M`}` : "Pick some to launch"}
         </button>
       </div>
     </section>

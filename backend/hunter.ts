@@ -95,13 +95,13 @@ export function createHunter(parts: HunterParts) {
   function promote(id: string): void {
     for (const paper of toPromote(library.hunt(id)!, divesOf(id))) dive(id, paper.id, PROMOTED, true);
   }
-  function dive(id: string, item: string, budget: number, auto = false): string {
+  function dive(id: string, item: string, budget: number, auto = false, shares?: Launch["shares"]): string {
     const hunt = library.hunt(id);
     const found = hunt?.problems.find((p) => p.id === item) ?? hunt?.papers.find((p) => p.id === item && p.state === "suspect");
     if (!found) throw new Error("That one isn't on the board any more.");
     if (divesOf(id).some((d) => d.from === item)) throw new Error("That one is already launched.");
     const { source, ...input } = askOf(found);
-    return parts.launch({ ...input, budget }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] });
+    return parts.launch({ ...input, budget, shares }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] });
   }
   function press(id: string, make: (hunt: Hunt) => Hunt): void {
     change(id, make);

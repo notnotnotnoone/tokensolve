@@ -5,6 +5,9 @@ import type { Action, Dive, End, Phase, Report, Role } from "./types.ts";
 export type Event =
   | { type: "stop" }
   | { type: "fund"; tokens: number }
+  | { type: "add_share"; percent: number }
+  /** The shares can't pay for the next run. */
+  | { type: "broke"; why: string }
   | { type: "bury" }
   | { type: "retry" }
   | { type: "translated"; solved: boolean; why: string; means: string }
@@ -20,7 +23,7 @@ const send = (role: Role): Action => ({ type: "send", role });
 
 /** Do something that costs tokens, unless you pressed Stop or the budget is gone. */
 function spend(dive: Dive, phase: Phase, todo: Action): Dive {
-  if (dive.stopping || dive.spent >= dive.budget) {
+  if (dive.stopping || (!dive.shares && dive.spent >= dive.budget)) {
     const why = dive.stopping ? "You stopped it." : "The budget ran out.";
     return { ...dive, phase: "parked", todo: null, later: { phase, todo }, stopping: false, why };
   }
@@ -44,6 +47,16 @@ export function next(dive: Dive, event: Event): Dive {
     case "fund":
       if (dive.phase !== "parked" || !dive.later || !(event.tokens > 0)) return dive;
       return { ...dive, budget: Math.max(dive.budget, dive.spent) + event.tokens, ...dive.later, later: null, why: "" };
+
+    case "add_share": {
+      if (dive.phase !== "parked" || !dive.later || !dive.shares || !(event.percent > 0)) return dive;
+      const shares = dive.shares.map((s) => ({ ...s, percent: s.percent + event.percent }));
+      const grown = shares.reduce((n, s) => n + s.percent, 0) / dive.shares.reduce((n, s) => n + s.percent, 0);
+      return { ...dive, shares, budget: Math.round(dive.budget * grown), ...dive.later, later: null, why: "" };
+    }
+
+    case "broke":
+      return dive.todo ? { ...dive, phase: "parked", todo: null, later: { phase: dive.phase, todo: dive.todo }, why: event.why } : dive;
 
     case "retry":
       if (dive.phase !== "needs_you" || !dive.later) return dive;

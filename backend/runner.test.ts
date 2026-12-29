@@ -6,7 +6,7 @@ import type { Lean } from "./lean.ts";
 import { openLibrary } from "./library.ts";
 import { choose, LEVELS } from "./models.ts";
 import { loadPrompts, readAnswer } from "./prompts.ts";
-import { createRunner } from "./runner.ts";
+import { createRunner, type RunnerParts } from "./runner.ts";
 import { createShifts } from "./shifts.ts";
 import { fakeLean, fakeWorld, gap, type Script } from "./testing.ts";
 import { newDive, reportSchema } from "./types.ts";
@@ -19,7 +19,7 @@ const prompt = loadPrompts(join(import.meta.dirname, "../prompts"));
 const input = { name: "Odd sums", ask: "Prove the first n odd numbers add up to n squared.", kind: "full" as const, budget: 8 * M };
 
 /** `open()` again is the app being closed and reopened: only the disk and T3 carry over. */
-function setup(script: Script, lean: Lean = fakeLean()) {
+function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["broke"]) {
   const dives = join(home, "dives");
   const fake = fakeWorld(dives, () => script);
   const sleeps: number[] = [];
@@ -40,6 +40,8 @@ function setup(script: Script, lean: Lean = fakeLean()) {
       prompt,
       choose: (role, situation) => choose({ mode: "auto", models: LEVELS.balanced }, role, situation),
       checkCommand: (dir) => `check ${dir}`,
+      // A stand-in for the plans: one share pays for two runs of the Lead.
+      broke: (dive, pick) => (broke ? broke(dive, pick) : null),
       sleep,
       now: () => 1_700_000_000_000 + sleeps.length,
       onChange: () => {},
@@ -267,4 +269,17 @@ test("answers: says exactly what's wrong", () => {
   expect(readAnswer(path, reportSchema)).toEqual({ bad: "shift-1.json isn't valid JSON." });
   writeFileSync(path, "{}");
   expect(readAnswer(path, reportSchema)).toEqual({ bad: expect.stringContaining('"why"') });
+});
+
+test("a shared budget pauses the dive when it can't pay, and adding to it carries on", async () => {
+  let paidFor = 10;
+  const s = setup({ lead: [{ state: "done", pieces: ["Dive.one"] }] }, fakeLean([(p) => ({ ...gap(2)(p), main: { ok: true } })]), (dive) => (dive.shares![0].percent <= paidFor ? "Your share of Claude Pro is used up." : null));
+  const app = s.open();
+  const id = app.runner.launch({ ...input, budget: 100_000, shares: [{ tool: "claude", window: "five_hour", percent: 10 }] });
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ phase: "parked", why: "Your share of Claude Pro is used up.", todo: null, run: null });
+  expect(roles(s)).toEqual([]);
+  app.runner.addShare(id, 10);
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ end: "solved", shares: [{ percent: 20 }], budget: 200_000 });
 });

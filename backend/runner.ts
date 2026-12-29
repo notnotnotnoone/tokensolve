@@ -5,7 +5,7 @@ import { z } from "zod";
 import { next, type Event } from "./engine.ts";
 import type { Lean } from "./lean.ts";
 import type { Library } from "./library.ts";
-import { samePick, type Choose } from "./models.ts";
+import { samePick, type Choose, type Pick } from "./models.ts";
 import { readAnswer, type MakePrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { Started } from "./t3.ts";
@@ -22,6 +22,8 @@ export interface RunnerParts {
   count: Count;
   prompt: MakePrompt;
   choose: Choose;
+  /** For dives on shared plans: why the next run can't be paid for. */
+  broke?: (dive: Dive, pick: Pick) => string | null;
   checkCommand: (dir: string) => string;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -100,6 +102,10 @@ export function createRunner(parts: RunnerParts) {
   }
 
   async function shiftDone(id: string, role: Role): Promise<Event> {
+    const dive = library.get(id)!;
+    // A run already sent is watched to its end, paid for or not.
+    const why = !dive.run && dive.shares && parts.broke?.(dive, pickFor(dive, role));
+    if (why) return { type: "broke", why };
     let started: Started;
     try {
       started = await sendShift(id, role);
@@ -200,6 +206,7 @@ export function createRunner(parts: RunnerParts) {
     },
     stop: (id: string) => press(id, { type: "stop" }),
     fund: (id: string, tokens: number) => press(id, { type: "fund", tokens }),
+    addShare: (id: string, percent: number) => press(id, { type: "add_share", percent }),
     bury: (id: string) => press(id, { type: "bury" }),
     retry: (id: string) => press(id, { type: "retry" }),
     resumeAll(): void {

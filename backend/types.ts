@@ -14,6 +14,9 @@ export const pickSchema = z.object({
   effort: z.enum(EFFORTS),
 });
 
+/** A part of one plan limit, one total for the whole dive. */
+export const shareSchema = z.object({ tool: z.enum(["claude", "google", "opencode"]), window: z.string().max(60), percent: z.number().positive().max(1000) });
+
 /** What the Lead writes at the end of every shift. */
 export const reportSchema = z.object({
   now: z.string(),
@@ -74,6 +77,8 @@ export const diveSchema = z.object({
   spent: z.number(),
   /** The same work in dollars per plan, at API list price. */
   cost: z.object({ usd: z.record(z.string(), z.number()), unpriced: z.array(z.string()) }).nullable().default(null),
+  /** Set when the budget is shares of plans. Then `budget` is only a guess in tokens, and the shares decide. */
+  shares: z.array(shareSchema).nullable().default(null),
   phase: phaseSchema,
   /** The one thing to do next. On disk, so closing the app loses nothing. */
   todo: actionSchema.nullable(),
@@ -122,6 +127,7 @@ export const launchSchema = z.object({
   ask: z.string().trim().min(1).max(20_000),
   kind: kindSchema,
   budget: z.number().min(100_000).max(200_000_000),
+  shares: z.array(shareSchema).min(1).max(3).optional(),
 });
 export type Launch = z.infer<typeof launchSchema>;
 
@@ -138,6 +144,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
     endedAt: null,
     spent: 0,
     cost: null,
+    shares: input.shares ?? null,
     phase: "translating",
     todo: { type: "send", role: "translator" },
     later: null,

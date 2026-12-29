@@ -5,7 +5,8 @@ import type { Hunt } from "../../backend/hunt.ts";
 import { EFFORT_NAMES, modelName } from "../../backend/models.ts";
 import type { Dive } from "../../backend/types.ts";
 import { compactTokens, elapsed, friendColor, YOUR_COLOR } from "../lib/model";
-import { ENDINGS, hostOf, KINDS, phaseText, plainly, workText } from "../lib/words";
+import { ENDINGS, hostOf, KINDS, phaseText, plainly, shareText, workText } from "../lib/words";
+import type { Limit } from "../../model-kit/core/wallet.ts";
 import { Avatar, Line, Options } from "./ui";
 
 function Ticker({ since }: { since: number }) {
@@ -57,7 +58,15 @@ function Ideas({ dive }: { dive: Dive }) {
   );
 }
 
+/** How much of its budget a dive has used, 0 to 100. Shares go by dollars. */
+function usedOf(dive: Dive, limits: Limit[]): number {
+  const paid = dive.shares?.reduce((n, s) => n + s.percent * (limits.find((l) => l.tool === s.tool && l.window === s.window)?.perPercent ?? 0), 0);
+  const spent = paid ? dive.shares!.reduce((n, s) => n + (dive.cost?.usd[s.tool] ?? 0), 0) / paid : dive.spent / dive.budget;
+  return Math.min(100, Math.round(spent * 100));
+}
+
 interface LiveProps {
+  limits: Limit[];
   running: Dive[];
   focus: string | null;
   onFocus: (id: string) => void;
@@ -65,7 +74,7 @@ interface LiveProps {
   onPick: (id: string) => void;
 }
 
-export function LiveTile({ running, focus, onFocus, onStop, onPick }: LiveProps) {
+export function LiveTile({ limits, running, focus, onFocus, onStop, onPick }: LiveProps) {
   const dive = running.find((d) => d.id === focus) ?? running[0];
   if (!dive) {
     return (
@@ -80,7 +89,7 @@ export function LiveTile({ running, focus, onFocus, onStop, onPick }: LiveProps)
       </section>
     );
   }
-  const used = Math.min(100, Math.round((dive.spent / dive.budget) * 100));
+  const used = usedOf(dive, limits);
   const done = dive.pieces.filter((p) => p.accepted).length;
   const count = dive.pieces.length ? null : dive.reports.at(-1)?.count;
   return (
@@ -137,9 +146,13 @@ export function LiveTile({ running, focus, onFocus, onStop, onPick }: LiveProps)
             {modelName(dive.run.pick.model)}, {EFFORT_NAMES[dive.run.pick.effort].toLowerCase()} effort
           </Line>
         )}
-        <Line label="Tokens used">
-          {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
-        </Line>
+        {dive.shares ? (
+          <Line label="Your share">{shareText(dive.shares)}</Line>
+        ) : (
+          <Line label="Tokens used">
+            {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
+          </Line>
+        )}
         {workText(dive.cost) && <Line label="At list price">{workText(dive.cost)}</Line>}
         <div className="progress">
           <i style={{ width: `${used}%` }} />
@@ -246,10 +259,8 @@ export function ProblemTile({ dive, onBack, onOpen, onWrite, onCredit }: Problem
             <dd>{last.now}</dd>
           </>
         )}
-        <dt>Tokens used</dt>
-        <dd className="fig">
-          {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
-        </dd>
+        <dt>{dive.shares ? "Your share" : "Tokens used"}</dt>
+        <dd className="fig">{dive.shares ? shareText(dive.shares) : `${compactTokens(dive.spent)} of ${compactTokens(dive.budget)}`}</dd>
         {workText(dive.cost) && (
           <>
             <dt>Work so far</dt>
@@ -281,13 +292,15 @@ export type Need = { dive: Dive } | { hunt: Hunt; why: string; can: "fund" | "re
 interface NeedsProps {
   needs: Need[];
   onFund: (need: Need, tokens: number) => void;
+  onShare: (dive: Dive, percent: number) => void;
   onBury: (dive: Dive) => void;
   onRetry: (need: Need) => void;
   onOpen: (url: string) => void;
 }
 
-export function NeedsTile({ needs, onFund, onBury, onRetry, onOpen }: NeedsProps) {
+export function NeedsTile({ needs, onFund, onShare, onBury, onRetry, onOpen }: NeedsProps) {
   const [more, setMore] = useState(4);
+  const [percent, setPercent] = useState(10);
   const need = needs[0];
   if (!need) {
     return (
@@ -311,7 +324,12 @@ export function NeedsTile({ needs, onFund, onBury, onRetry, onOpen }: NeedsProps
       </div>
       <strong>{name}</strong>
       <p className="needs-why">{why}</p>
-      {can === "fund" && <Options className="seg fund" label="How much more?" value={more} onChange={setMore} options={MORE.map((m) => ({ value: m, label: `${m}M` }))} />}
+      {can === "fund" &&
+        (dive?.shares ? (
+          <Options className="seg fund" label="How much more?" value={percent} onChange={setPercent} options={[5, 10, 20].map((p) => ({ value: p, label: `${p}%` }))} />
+        ) : (
+          <Options className="seg fund" label="How much more?" value={more} onChange={setMore} options={MORE.map((m) => ({ value: m, label: `${m}M` }))} />
+        ))}
       <div className="offer-actions">
         {dive && (
           <button type="button" className="btn" onClick={() => onBury(dive)}>
@@ -324,8 +342,8 @@ export function NeedsTile({ needs, onFund, onBury, onRetry, onOpen }: NeedsProps
           </button>
         )}
         {can !== "answer" && (
-          <button type="button" className="btn solid" onClick={() => (can === "fund" ? onFund(need, more * 1_000_000) : onRetry(need))}>
-            {can === "fund" ? `Fund ${more}M` : "Try again"}
+          <button type="button" className="btn solid" onClick={() => (can !== "fund" ? onRetry(need) : dive?.shares ? onShare(dive, percent) : onFund(need, more * 1_000_000))}>
+            {can !== "fund" ? "Try again" : dive?.shares ? `Add ${percent}%` : `Fund ${more}M`}
           </button>
         )}
       </div>

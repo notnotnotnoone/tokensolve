@@ -67,6 +67,15 @@ export interface Share {
   window: string;
   percent: number;
 }
+/** A limit a share can be taken of, and what 1% of it is worth right now. */
+export interface Limit {
+  tool: Tool;
+  plan: string;
+  window: string;
+  name: "5-hour" | "weekly" | "monthly";
+  usedPercent: number;
+  perPercent: number;
+}
 export interface Wallet extends Share {
   plan: string;
   /** Null until something says what 1% is worth. */
@@ -93,4 +102,45 @@ export function walletsOf(shares: Share[], settings: PlanSettings, meters: Meter
 export function leftIn(wallet: Wallet, spentUsd: number, meters: Meters, now: number): number {
   const full = windowsOf(meters, wallet.tool).some((w) => w.usedPercent >= FULL_AT && !(w.resetsAt && Date.parse(w.resetsAt) <= now));
   return full || wallet.usd === null ? 0 : Math.max(0, wallet.usd - spentUsd);
+}
+
+const NAMES = { session: "5-hour", weekly: "weekly", monthly: "monthly" } as const;
+
+/** Every limit with a dollar figure. */
+export function limitsOf(settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number): Limit[] {
+  const worth = worthOf(settings, meters, rates, now);
+  const plans = chosenPlans(settings, meters);
+  return (["claude", "google", "opencode"] as const).flatMap((tool) =>
+    windowsOf(meters, tool).flatMap((w) => {
+      const perPercent = worth[tool](w);
+      const usedPercent = w.resetsAt && Date.parse(w.resetsAt) <= now ? 0 : w.usedPercent;
+      return perPercent === null ? [] : [{ tool, plan: plans[tool], window: w.id, name: NAMES[w.kind], usedPercent, perPercent }];
+    }),
+  );
+}
+
+/** Whose plan a model comes out of. Null for one nothing can be shared from, such as Antigravity's Claude. */
+export function toolOf(provider: "claudeAgent" | "antigravity" | "opencode", model: string): Tool | null {
+  if (provider === "claudeAgent") return "claude";
+  if (provider === "opencode") return model.startsWith("opencode-go/") ? "opencode" : null;
+  return model.startsWith("gemini") ? "google" : null;
+}
+
+/**
+ * A rough price for a million budget tokens: cache reads count a tenth, so most of what's counted is writing to the cache, with some replies.
+ * That comes to about 2.2 times the input price. Only for guessing how far a share goes; spending is counted exactly.
+ */
+export function dollarsPerMillion(model: string, known: Record<string, Price> = {}): number | null {
+  const input = costOf(model, { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }, known);
+  return input === null ? null : input * 2.2;
+}
+
+/** Why a shared budget can't pay for another run of this model. Null when it can. */
+export function brokeWhy(shares: Share[], spent: Partial<Record<string, number>>, settings: PlanSettings, meters: Meters, rates: Record<string, number>, now: number, tool: Tool | null, model: string, known: Record<string, Price> = {}): string | null {
+  if (dollarsPerMillion(model, known) === null) return `Nobody lists a price for ${model}, so a share can't be counted. Pick another model.`;
+  const wallet = walletsOf(shares.filter((s) => s.tool === tool), settings, meters, rates, now)[0];
+  if (!wallet) return `${model} comes out of a plan you gave no share of. Pick another model.`;
+  if (wallet.usd === null) return `Nothing says what 1% of your ${wallet.plan} limit is worth right now.`;
+  if (wallet.usd > 0 && leftIn(wallet, 0, meters, now) === 0) return `Your ${wallet.plan} limit is nearly full. Add more once it refills.`;
+  return leftIn(wallet, spent[wallet.tool] ?? 0, meters, now) > 0 ? null : `Your share of ${wallet.plan} is used up.`;
 }

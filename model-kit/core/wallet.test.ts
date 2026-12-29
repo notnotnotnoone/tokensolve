@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { planSettingsSchema, type Meters } from "./plans.ts";
-import { costOf, leftIn, spentOf, walletsOf, type Share, type Used } from "./wallet.ts";
+import { brokeWhy, costOf, leftIn, limitsOf, spentOf, walletsOf, type Share, type Used } from "./wallet.ts";
 
 const settings = planSettingsSchema.parse({ promos: [] });
 const now = Date.parse("2027-01-10T00:00:00Z");
@@ -39,4 +39,14 @@ test("dollars are added per plan, and a model with no price is named", () => {
   const cost = spentOf([used("google", "gemini-4-neon"), used("google", "gemini-helium"), used("opencode", "opencode-go/mystery")]);
   expect(cost).toEqual({ usd: { google: 27 }, unpriced: ["opencode-go/mystery"] });
   expect(costOf("m", { input: 0, output: 0, cacheRead: 0, cacheWrite: 2_000_000, cacheWriteLong: 1_000_000 }, { m: { input: 1, output: 1, cacheRead: 0, cacheWrite: 5, cacheWriteLong: 8 } })).toBe(13);
+});
+
+test("says why a share can't pay for another run", () => {
+  const share: Share[] = [{ tool: "claude", window: "five_hour", percent: 40 }];
+  const why = (spent: number, tool: "claude" | "google" = "claude", model = "gemini-4-neon") => brokeWhy(share, { claude: spent }, settings, meters, { five_hour: 0.3 }, now, tool, model);
+  expect(why(11)).toBeNull();
+  expect(why(12)).toBe("Your share of Claude Pro is used up.");
+  expect(why(0, "google")).toContain("no share of");
+  expect(why(0, "claude", "mystery")).toContain("lists a price");
+  expect(limitsOf(settings, meters, { five_hour: 0.3 }, now).map((l) => [l.tool, l.name, l.usedPercent])).toEqual([["claude", "5-hour", 10], ["opencode", "monthly", 0]]);
 });

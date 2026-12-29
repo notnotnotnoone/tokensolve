@@ -67,6 +67,7 @@ check("sorting moves cards", (await page.locator(".proposal strong").first().inn
 await button("Best odds").click();
 const at8 = await page.locator(".proposal .num").first().innerText();
 await page.locator("#budget").fill("100");
+check("shares replace tokens", await page.getByText("Share of Claude").isVisible());
 check("more budget raises the odds", parseInt(await page.locator(".proposal .num").first().innerText()) > parseInt(at8));
 await page.locator("#budget").fill("40");
 for (const name of ["Grid coloring", "Perfect pairs", "Closed tours"]) await page.locator(".proposal", { hasText: name }).click();
@@ -158,11 +159,11 @@ async function own(name, budget = "60") {
   await page.locator("#search-budget").fill(budget);
   await page.locator("dialog button[type=submit]").click();
 }
-await own("Slow one", "0");
-await wait("The budget ran out.");
+await own("Slow one", "1");
+await wait("Your share of Claude Pro is used up.");
 await shot("12-parked");
-await page.click(".fund button:has-text('2M')");
-await button("Fund 2M").click();
+await page.click(".fund button:has-text('20%')");
+await button("Add 20%").click();
 await button("Stop", true).click();
 await wait("You stopped it.");
 await button("Bury", true).click();

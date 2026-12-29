@@ -371,8 +371,11 @@ export interface PlanView {
   report: ReturnType<typeof reportOf> | null;
 }
 
+/** What 1% of each Claude limit was measured at here. */
+export const ratesOf = (scan: Scan | null, promos: Promo[]): Record<string, number> => Object.fromEntries((scan ? ratesFrom(scan, promos) : []).map((r) => [r.limit, r.rate]));
+
 export function viewPlans(settings: PlanSettings, meters: Meters, scan: Scan | null, now = Date.now()): PlanView {
-  const rates = Object.fromEntries((scan ? ratesFrom(scan, settings.promos) : []).map((r) => [r.limit, r.rate]));
+  const rates = ratesOf(scan, settings.promos);
   return {
     lines: planLines(settings, meters, rates, now),
     settings,

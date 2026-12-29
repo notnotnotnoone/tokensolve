@@ -24,7 +24,7 @@ import type { AnyRole, Dive, Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
 import { hostOf } from "../lib/words";
-import { AimSlider, BudgetSlider } from "./Budget";
+import { AimSlider, BudgetSlider, ShareSliders, useShares, type Money } from "./Budget";
 import { ModelStats, ModelTable } from "../../model-kit/ui/Models";
 import { Plans } from "../../model-kit/ui/Plans";
 import { Options, Sheet } from "./ui";
@@ -38,7 +38,7 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, onStart, onCancel }: { problem: string | null; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
+export function HuntForm({ problem, money, onStart, onCancel }: { problem: string | null; money: Money | null; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
   const [kind, setKind] = useState<Kind>("solve");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -51,7 +51,10 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
   const [busy, setBusy] = useState(false);
   const own = kind === "own";
   const sweep = kind === "papers" && how === "sweep";
-  const ready = !problem && !busy && (!own || Boolean(name.trim() && text.trim()));
+  const shares = useShares(money);
+  // Searches keep a token budget. Only a problem you launch takes a share.
+  const sharing = own ? shares : null;
+  const ready = !problem && !busy && (!own || Boolean(name.trim() && text.trim())) && (!sharing || sharing.ready);
 
   return (
     <form
@@ -61,7 +64,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
         setBusy(true);
         const budget = millions * 1_000_000;
         const start: Start = own
-          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget } }
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }) } }
           : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
@@ -140,7 +143,7 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
         </>
       )}
       <div className="mt-4">
-        <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />
+        {sharing ? <ShareSliders id="search-budget" shares={sharing} /> : <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />}
       </div>
       <Plans />
       {problem && (
@@ -155,18 +158,18 @@ export function HuntForm({ problem, onStart, onCancel }: { problem: string | nul
           </button>
         )}
         <button type="submit" className="btn solid" disabled={!ready}>
-          {own ? "Launch" : "Start"} with {millions + (sweep ? promote : 0)}M
+          {own ? "Launch" : "Start"} with {sharing ? sharing.text : `${millions + (sweep ? promote : 0)}M`}
         </button>
       </div>
     </form>
   );
 }
 
-export function HuntSheet({ problem, onStart, onClose }: { problem: string | null; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
+export function HuntSheet({ problem, money, onStart, onClose }: { problem: string | null; money: Money | null; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
-      <HuntForm problem={problem} onStart={onStart} onCancel={onClose} />
+      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} />
     </Sheet>
   );
 }

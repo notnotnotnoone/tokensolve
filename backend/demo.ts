@@ -87,7 +87,7 @@ export function demo(divesDir: string): { t3: T3; gh: RunCommand; lean: Lean; co
     // Made-up dollars, so the demo shows where they go.
     count: async (id) => {
       const { spent } = await fake.count(id);
-      return { spent, cost: { usd: { claude: spent / 250_000 }, unpriced: [] } };
+      return { spent, cost: { usd: { claude: spent / 2_000_000 }, unpriced: [] } };
     },
     checkCommand: () => "demo",
     sleep: (ms) => pause(Math.min(ms, 500)),

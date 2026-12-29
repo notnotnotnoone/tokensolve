@@ -1,6 +1,7 @@
 // What the window and the engine say to each other.
 import type { Hunt, StartHunt } from "../../backend/hunt.ts";
 import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
+import type { Limit, Share } from "../../model-kit/core/wallet.ts";
 import type { Mode, ModelInfo, Picks } from "../../backend/models.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
@@ -8,6 +9,10 @@ export interface AppState {
   plans: PlanView | null;
   /** The models T3 lists. Empty when it hasn't been read. */
   catalog: ModelInfo[];
+  /** Plan limits a share can be taken of. */
+  limits: Limit[];
+  /** A rough price for a million tokens of the Lead. Null when nobody lists one. */
+  dollarsPerMillion: number | null;
   hunts: Hunt[];
   dives: Dive[];
   settings: { name: string; mode: Mode; models: Picks };
@@ -25,10 +30,11 @@ export type Commands = {
   retryHunt: One;
   closeHunt: One;
   /** Turns cards or suspects into dives, each with the same budget. */
-  launchCards: One & { items: string[]; tokens: number };
+  launchCards: One & { items: string[]; tokens: number; shares?: Share[] };
   launch: Launch;
   stop: One;
   fund: One & { tokens: number };
+  addShare: One & { percent: number };
   bury: One;
   retry: One;
   writeUp: One;
