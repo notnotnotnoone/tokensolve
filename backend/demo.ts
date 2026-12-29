@@ -3,6 +3,7 @@ import type { RunCommand } from "./command.ts";
 import type { Lean } from "./lean.ts";
 import type { T3 } from "./t3.ts";
 import { fakeWorld, type Script } from "./testing.ts";
+import type { Count } from "./runner.ts";
 import type { AnyRole, Report } from "./types.ts";
 
 const PIECES = ["Dive.base", "Dive.step", "Dive.bound", "Dive.finish"];
@@ -67,7 +68,7 @@ function answer(role: AnyRole, prompt: string, nth: number): unknown {
   }
 }
 
-export function demo(divesDir: string): { t3: T3; gh: RunCommand; lean: Lean; count: (id: string) => Promise<number>; checkCommand: () => string; sleep: (ms: number) => Promise<void> } {
+export function demo(divesDir: string): { t3: T3; gh: RunCommand; lean: Lean; count: Count; checkCommand: () => string; sleep: (ms: number) => Promise<void> } {
   const plans = new Map<string, Script>();
   let guessers = 0;
   const fake = fakeWorld(divesDir, (id) => plans.get(id)!, { looks: 3, answer: (role, _id, _shift, prompt) => answer(role, prompt, role === "guesser" ? guessers++ : 0) });
@@ -83,7 +84,11 @@ export function demo(divesDir: string): { t3: T3; gh: RunCommand; lean: Lean; co
     },
     // Nothing in the demo ever reaches GitHub.
     gh: async (args) => ({ code: 0, out: args[1] === "user" ? "demo" : "", err: "" }),
-    count: fake.count,
+    // Made-up dollars, so the demo shows where they go.
+    count: async (id) => {
+      const { spent } = await fake.count(id);
+      return { spent, cost: { usd: { claude: spent / 250_000 }, unpriced: [] } };
+    },
     checkCommand: () => "demo",
     sleep: (ms) => pause(Math.min(ms, 500)),
     lean: {

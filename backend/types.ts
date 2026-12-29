@@ -72,6 +72,8 @@ export const diveSchema = z.object({
   /** Tokens. */
   budget: z.number(),
   spent: z.number(),
+  /** The same work in dollars per plan, at API list price. */
+  cost: z.object({ usd: z.record(z.string(), z.number()), unpriced: z.array(z.string()) }).nullable().default(null),
   phase: phaseSchema,
   /** The one thing to do next. On disk, so closing the app loses nothing. */
   todo: actionSchema.nullable(),
@@ -135,6 +137,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
     createdAt,
     endedAt: null,
     spent: 0,
+    cost: null,
     phase: "translating",
     todo: { type: "send", role: "translator" },
     later: null,

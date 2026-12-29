@@ -23,7 +23,8 @@ const reply = (id: string, { input = 2, cacheWrite = 100, cacheRead = 0, output 
 
 test("counts a reply split over several lines once, at its largest", async () => {
   write(`${LOGS}/s1.jsonl`, prompt("a"), reply("m1"), reply("m1", { output: 40 }));
-  expect(await count()).toEqual({ input: 2, cacheWrite: 100, cacheRead: 0, output: 40, spent: 142 });
+  expect(await count()).toMatchObject({ input: 2, cacheWrite: 100, cacheRead: 0, output: 40, spent: 142 });
+  expect((await count()).used).toMatchObject([{ tool: "claude", output: 40 }]);
 });
 test("cache reads count at a tenth", async () => {
   write(`${LOGS}/s1.jsonl`, prompt("a"), reply("m1", { cacheRead: 1000 }));
@@ -73,7 +74,7 @@ test("counts OpenCode replies, helpers included, once each", async () => {
   message.run("u4", "ab", "user", tag("ab"));
   message.run("a4", "ab", "assistant", tokens(777, 777, 0, 0, 777));
   db.close();
-  expect(await countDive("C:\\app\\dives", "a", roots({ opencodeDb: dbPath }))).toEqual({ input: 30, cacheWrite: 4, cacheRead: 150, output: 10, spent: 59 });
+  expect(await countDive("C:\\app\\dives", "a", roots({ opencodeDb: dbPath }))).toMatchObject({ input: 30, cacheWrite: 4, cacheRead: 150, output: 10, spent: 59 });
 });
 
 // Minimal protobuf writer for Antigravity's conversation database.
@@ -102,7 +103,7 @@ const usageBytes = (u: { input: number; output: number; cacheRead: number; cache
     field(11, 2, Buffer.from(u.key, "utf8")),
   ]);
 const stepMetadata = (u: Parameters<typeof usageBytes>[0]) => field(9, 2, usageBytes(u));
-const genMetadata = (u: Parameters<typeof usageBytes>[0]) => field(1, 2, field(4, 2, usageBytes(u)));
+const genMetadata = (u: Parameters<typeof usageBytes>[0], model = "") => field(1, 2, Buffer.concat([field(4, 2, usageBytes(u)), ...(model ? [field(19, 2, Buffer.from(model))] : [])]));
 
 test("counts Antigravity replies, merging the copies its logs keep", async () => {
   const dir = join(home, "antigravity");
@@ -114,7 +115,7 @@ test("counts Antigravity replies, merging the copies its logs keep", async () =>
   const u2 = { input: 50, output: 10, cacheRead: 0, cacheWrite: 5, key: "req-2" };
   db.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, stepMetadata(u1), Buffer.from("first line [dive:a role:lead shift:1]\nGo"));
   db.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(1, stepMetadata(u2), Buffer.from("carry on"));
-  db.prepare("INSERT INTO gen_metadata VALUES (?, ?)").run(0, genMetadata({ ...u1, output: 25 }));
+  db.prepare("INSERT INTO gen_metadata VALUES (?, ?)").run(0, genMetadata({ ...u1, output: 25 }, "gemini-4-neon"));
   db.prepare("INSERT INTO gen_metadata VALUES (?, ?)").run(1, genMetadata(u2));
   db.close();
   const other = new DatabaseSync(join(dir, "chat-b.db"));
@@ -123,6 +124,8 @@ test("counts Antigravity replies, merging the copies its logs keep", async () =>
   other.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, stepMetadata({ input: 999, output: 999, cacheRead: 999, cacheWrite: 999, key: "x" }), Buffer.from("unrelated"));
   other.close();
   const r = roots({ antigravityDirs: [dir] });
-  expect(await countDive("C:\\app\\dives", "a", r)).toEqual({ input: 150, cacheWrite: 5, cacheRead: 40, output: 35, spent: 194 });
-  expect(await countDive("C:\\app\\dives", "b", r)).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0 });
+  expect(await countDive("C:\\app\\dives", "a", r)).toMatchObject({ input: 150, cacheWrite: 5, cacheRead: 40, output: 35, spent: 194 });
+  // The second call names no model, so it goes with the one the conversation did name.
+  expect((await countDive("C:\\app\\dives", "a", r)).used).toMatchObject([{ tool: "google", model: "gemini-4-neon", input: 150 }]);
+  expect(await countDive("C:\\app\\dives", "b", r)).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0, used: [] });
 });

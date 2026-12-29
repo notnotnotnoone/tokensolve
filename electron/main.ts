@@ -77,7 +77,10 @@ async function start(): Promise<void> {
       t3: createT3(command(T3_COMMAND)),
       gh,
       lean: checker,
-      count: async (id: string) => (await countDive(divesDir, id)).spent,
+      count: async (id: string) => {
+        const { spent, used } = await countDive(divesDir, id);
+        return { spent, cost: kit.cost(used) };
+      },
       checkCommand: (dir: string) => `node "${join(app.getAppPath(), "dist-app", "check.cjs").replaceAll("\\", "/")}" ${repo} "${dir.replaceAll("\\", "/")}" Dive.your_piece Dive.another_piece`,
       sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     };

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { planSettingsSchema, type Meters } from "./plans.ts";
-import { costOf, leftIn, walletsOf, type Share } from "./wallet.ts";
+import { costOf, leftIn, spentOf, walletsOf, type Share, type Used } from "./wallet.ts";
 
 const settings = planSettingsSchema.parse({ promos: [] });
 const now = Date.parse("2027-01-10T00:00:00Z");
@@ -32,4 +32,11 @@ test("what's left goes down as it's spent, and to nothing when the plan is nearl
   const full: Meters = { claude: { windows: [{ id: "seven_day", kind: "weekly", usedPercent: 96, resetsAt: later }] } };
   expect(leftIn(claude, 0, full, now)).toBe(0);
   expect(leftIn(claude, 0, full, Date.parse("2027-03-01T00:00:00Z"))).toBe(12);
+});
+
+test("dollars are added per plan, and a model with no price is named", () => {
+  const used = (tool: Used["tool"], model: string): Used => ({ tool, model, ...million });
+  const cost = spentOf([used("google", "gemini-4-neon"), used("google", "gemini-helium"), used("opencode", "opencode-go/mystery")]);
+  expect(cost).toEqual({ usd: { google: 27 }, unpriced: ["opencode-go/mystery"] });
+  expect(costOf("m", { input: 0, output: 0, cacheRead: 0, cacheWrite: 2_000_000, cacheWriteLong: 1_000_000 }, { m: { input: 1, output: 1, cacheRead: 0, cacheWrite: 5, cacheWriteLong: 8 } })).toBe(13);
 });

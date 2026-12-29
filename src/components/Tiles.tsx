@@ -5,7 +5,7 @@ import type { Hunt } from "../../backend/hunt.ts";
 import { EFFORT_NAMES, modelName } from "../../backend/models.ts";
 import type { Dive } from "../../backend/types.ts";
 import { compactTokens, elapsed, friendColor, YOUR_COLOR } from "../lib/model";
-import { ENDINGS, hostOf, KINDS, phaseText, plainly } from "../lib/words";
+import { ENDINGS, hostOf, KINDS, phaseText, plainly, workText } from "../lib/words";
 import { Avatar, Line, Options } from "./ui";
 
 function Ticker({ since }: { since: number }) {
@@ -140,6 +140,7 @@ export function LiveTile({ running, focus, onFocus, onStop, onPick }: LiveProps)
         <Line label="Tokens used">
           {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
         </Line>
+        {workText(dive.cost) && <Line label="At list price">{workText(dive.cost)}</Line>}
         <div className="progress">
           <i style={{ width: `${used}%` }} />
         </div>
@@ -249,6 +250,12 @@ export function ProblemTile({ dive, onBack, onOpen, onWrite, onCredit }: Problem
         <dd className="fig">
           {compactTokens(dive.spent)} of {compactTokens(dive.budget)}
         </dd>
+        {workText(dive.cost) && (
+          <>
+            <dt>Work so far</dt>
+            <dd>About {workText(dive.cost)}. That's the API list price, not a charge.</dd>
+          </>
+        )}
       </dl>
 
       {dive.reports.length > 0 && !dive.todo && (

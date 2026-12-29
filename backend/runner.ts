@@ -11,12 +11,15 @@ import type { Owner, Shifts } from "./shifts.ts";
 import type { Started } from "./t3.ts";
 import { launchSchema, newDive, reportSchema, type Action, type Dive, type DiveOrigin, type Launch, type Role } from "./types.ts";
 
+/** What a dive or hunt has used: budget tokens, and the same in dollars when prices are known. */
+export type Count = (id: string) => Promise<{ spent: number; cost?: Dive["cost"] }>;
+
 export interface RunnerParts {
   library: Library;
   divesDir: string;
   shifts: Shifts;
   lean: Lean;
-  count: (diveId: string) => Promise<number>;
+  count: Count;
   prompt: MakePrompt;
   choose: Choose;
   checkCommand: (dir: string) => string;
@@ -115,8 +118,8 @@ export function createRunner(parts: RunnerParts) {
   }
 
   async function recount(id: string): Promise<void> {
-    const spent = await parts.count(id);
-    change(id, (d) => (spent > d.spent ? { ...d, spent } : d));
+    const { spent, cost = null } = await parts.count(id);
+    change(id, (d) => (spent > d.spent ? { ...d, spent, cost } : d));
   }
 
   function answer(id: string, role: Role): Event {

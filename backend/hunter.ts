@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { answers, askOf, failed, finished, fund, gapIn, more, newHunt, PROMOTED, retry, startSchema, stop, toPromote, type Answer, type Hunt, type Job, type StartHunt } from "./hunt.ts";
 import type { Library } from "./library.ts";
 import type { Choose } from "./models.ts";
+import type { Count } from "./runner.ts";
 import { readAnswer, type MakeHuntPrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { DiveOrigin, Launch } from "./types.ts";
@@ -12,7 +13,7 @@ export interface HunterParts {
   library: Library;
   divesDir: string;
   shifts: Shifts;
-  count: (id: string) => Promise<number>;
+  count: Count;
   prompt: MakeHuntPrompt;
   choose: Choose;
   launch: (input: Launch, origin: DiveOrigin) => string;
@@ -75,7 +76,7 @@ export function createHunter(parts: HunterParts) {
       if (busy.has(key)) continue;
       const done = perform(id, job, reopened)
         .then(async (settle) => {
-          const spent = await parts.count(id);
+          const { spent } = await parts.count(id);
           busy.delete(key);
           change(id, (h) => settle({ ...h, spent: Math.max(spent, h.spent) }));
           promote(id);

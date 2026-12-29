@@ -47,7 +47,7 @@ check("your own figure is kept", await editor.getByRole("button", { name: "Undo 
 await editor.getByLabel("First day").fill("2020-01-01");
 await editor.getByLabel("Last day").fill("2099-01-01");
 await editor.getByRole("button", { name: "Add offer" }).click();
-check("an offer can be added", await editor.getByRole("button", { name: "Remove the Anthropic offer" }).isVisible());
+check("an offer can be added", await editor.getByRole("button", { name: "Remove the Anthropic offer" }).waitFor({ timeout: 5000 }).then(() => true, () => false));
 check("sharing starts off", !(await editor.getByRole("checkbox").isChecked()));
 await shot("1c-your-plans");
 await editor.getByRole("button", { name: "Undo Claude Pro" }).click();

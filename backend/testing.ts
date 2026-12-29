@@ -127,7 +127,7 @@ export function fakeWorld(divesDir: string, script: (diveId: string) => Script, 
       return null;
     },
   };
-  return { ...{ t3 }, world, spend: (id: string, more: number) => spent.set(id, (spent.get(id) ?? 0) + more), count: async (id: string) => spent.get(id) ?? 0 };
+  return { ...{ t3 }, world, spend: (id: string, more: number) => spent.set(id, (spent.get(id) ?? 0) + more), count: async (id: string) => ({ spent: spent.get(id) ?? 0 }) };
 }
 
 export function fakeLean(proofs: ((pieces: string[]) => ProofCheck)[] = [], statement: Verdict = { ok: true }): Lean & { checked: number } {

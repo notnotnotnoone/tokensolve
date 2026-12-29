@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
+import type { TokenCounts, Used } from "../model-kit/core/wallet.ts";
 
 export interface Tokens {
   input: number;
@@ -13,6 +14,8 @@ export interface Tokens {
   output: number;
   /** What counts against the budget. Rereading the conversation is cheap but never free. */
   spent: number;
+  /** The same tokens by model, for pricing them. */
+  used: Used[];
 }
 
 export interface MeterRoots {
@@ -52,8 +55,28 @@ export function defaultMeterRoots(): MeterRoots {
   };
 }
 
-const zero = (): Tokens => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0 });
-const withSpent = (parts: Omit<Tokens, "spent">): Tokens => ({ ...parts, spent: Math.round(parts.input + parts.cacheWrite + parts.output + parts.cacheRead / 10) });
+const COUNTED = ["input", "cacheWrite", "cacheRead", "output"] as const;
+const zero = (): Tokens => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, spent: 0, used: [] });
+
+/** One row per plan and model. */
+function byModel(list: Used[]): Used[] {
+  const rows = new Map<string, Used>();
+  for (const u of list) {
+    const row = rows.get(`${u.tool}|${u.model}`);
+    if (!row) rows.set(`${u.tool}|${u.model}`, { ...u });
+    else {
+      for (const key of COUNTED) row[key] += u[key];
+      if (u.cacheWriteLong) row.cacheWriteLong = (row.cacheWriteLong ?? 0) + u.cacheWriteLong;
+    }
+  }
+  return [...rows.values()];
+}
+
+function withSpent(list: Used[]): Tokens {
+  const sum = zero();
+  for (const u of list) for (const key of COUNTED) sum[key] += u[key];
+  return { ...sum, spent: Math.round(sum.input + sum.cacheWrite + sum.output + sum.cacheRead / 10), used: byModel(list) };
+}
 
 /* Claude */
 
@@ -89,11 +112,11 @@ async function belongsTo(file: string, tag: string): Promise<boolean> {
   return false;
 }
 
-async function countClaude(divesDir: string, tag: string, claudeHome: string): Promise<Omit<Tokens, "spent">> {
+async function countClaude(divesDir: string, tag: string, claudeHome: string): Promise<Used[]> {
   const projects = join(claudeHome, "projects");
   // Claude names a log folder after the folder it started in, with symbols turned into dashes.
   const slug = resolve(divesDir).toLowerCase().replace(/[^a-z0-9]/g, "-");
-  const replies = new Map<string, Omit<Tokens, "spent">>();
+  const replies = new Map<string, Used>();
 
   for (const name of (await readdir(projects).catch(() => [])).filter((n) => n.toLowerCase() === slug)) {
     const folder = join(projects, name);
@@ -107,6 +130,9 @@ async function countClaude(divesDir: string, tag: string, claudeHome: string): P
           const past = replies.get(line.message.id);
           // One reply is logged once per block, each time with the usage so far.
           replies.set(line.message.id, {
+            tool: "claude",
+            model: line.message.model ?? "unknown",
+            cacheWriteLong: Math.max(past?.cacheWriteLong ?? 0, usage.cache_creation?.ephemeral_1h_input_tokens ?? 0),
             input: Math.max(past?.input ?? 0, usage.input_tokens ?? 0),
             cacheWrite: Math.max(past?.cacheWrite ?? 0, usage.cache_creation_input_tokens ?? 0),
             cacheRead: Math.max(past?.cacheRead ?? 0, usage.cache_read_input_tokens ?? 0),
@@ -117,9 +143,7 @@ async function countClaude(divesDir: string, tag: string, claudeHome: string): P
     }
   }
 
-  const sum = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
-  for (const reply of replies.values()) for (const key of Object.keys(sum) as (keyof typeof sum)[]) sum[key] += reply[key];
-  return sum;
+  return [...replies.values()];
 }
 
 /* OpenCode */
@@ -132,8 +156,8 @@ function chunksOf<T>(list: T[], size = 100): T[][] {
   return out;
 }
 
-function countOpenCode(dbPath: string, divesDir: string, tag: string): Omit<Tokens, "spent"> {
-  const sum = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+function countOpenCode(dbPath: string, divesDir: string, tag: string): Used[] {
+  const sum: Used[] = [];
   if (!dbPath || !existsSync(dbPath)) return sum;
   let db: DatabaseSync;
   try {
@@ -202,13 +226,13 @@ function countOpenCode(dbPath: string, divesDir: string, tag: string): Omit<Toke
     }
 
     // A message can show up in both the old and new tables. Count each id once.
-    const replies = new Map<string, { input: number; output: number; reasoning: number; read: number; write: number }>();
+    const replies = new Map<string, { input: number; output: number; reasoning: number; read: number; write: number; provider: string; model: string }>();
     const readMessages = (table: string, where: string) => {
       for (const ids of chunksOf([...all])) {
         const marks = ids.map(() => "?").join(",");
         let rows: any[] = [];
         try {
-          rows = db.prepare(`SELECT id, json_extract(data, '$.tokens') AS tokens FROM ${table} WHERE session_id IN (${marks}) AND ${where}`).all(...ids) as any[];
+          rows = db.prepare(`SELECT id, json_extract(data, '$.tokens') AS tokens, coalesce(json_extract(data, '$.model.providerID'), json_extract(data, '$.providerID')) AS provider, coalesce(json_extract(data, '$.model.id'), json_extract(data, '$.modelID')) AS model FROM ${table} WHERE session_id IN (${marks}) AND ${where}`).all(...ids) as any[];
         } catch {
           continue;
         }
@@ -228,6 +252,8 @@ function countOpenCode(dbPath: string, divesDir: string, tag: string): Omit<Toke
             reasoning: Number(tokens.reasoning) || 0,
             read: Number(tokens.cache?.read) || 0,
             write: Number(tokens.cache?.write) || 0,
+            provider: String(row.provider ?? ""),
+            model: String(row.model ?? "unknown"),
           };
           const old = replies.get(id);
           if (!old || (old.input + old.output + old.reasoning + old.read + old.write === 0 && value.input + value.output + value.reasoning + value.read + value.write > 0)) replies.set(id, value);
@@ -238,10 +264,9 @@ function countOpenCode(dbPath: string, divesDir: string, tag: string): Omit<Toke
     if (tables.has("message")) readMessages("message", "json_extract(data, '$.role') = 'assistant' AND json_extract(data, '$.tokens') IS NOT NULL");
 
     for (const t of replies.values()) {
-      sum.input += t.input;
-      sum.cacheWrite += t.write;
-      sum.cacheRead += t.read;
-      sum.output += t.output + t.reasoning;
+      // Only OpenCode Go comes out of the OpenCode plan. Other providers have their own bills.
+      const tool = t.provider === "opencode-go" ? "opencode" : "other";
+      sum.push({ tool, model: t.provider ? `${t.provider}/${t.model}` : t.model, input: t.input, cacheWrite: t.write, cacheRead: t.read, output: t.output + t.reasoning });
     }
     return sum;
   } catch {
@@ -324,8 +349,8 @@ const GEN_INNER = new Set([3, 4, 9, 17, 19, 21]);
 const USAGE_FIELDS = new Set([1, 2, 3, 4, 5, 7, 9, 10, 11, 12]);
 const RETRY_FIELDS = new Set([2]);
 
-/** One row of gen_metadata or steps can hold several attempts. Each gives a usage map. */
-function usagesIn(blob: Uint8Array, isStep: boolean): Fields[] {
+/** One row of gen_metadata or steps can hold several attempts. Each gives a usage map. Only gen_metadata names the model. */
+function usagesIn(blob: Uint8Array, isStep: boolean): { usages: Fields[]; model: string } {
   const top = decodeFields(blob, isStep ? STEP_TOP : new Set([1]));
   if (!isStep && bytesAt(top, 1) === undefined) throw new Error("missing generation metadata");
   const inner = isStep ? top : nested(top, 1, GEN_INNER);
@@ -337,7 +362,7 @@ function usagesIn(blob: Uint8Array, isStep: boolean): Fields[] {
     const payload = bytesAt(decodeFields(retry, RETRY_FIELDS), 2);
     if (payload !== undefined) usages.push(decodeFields(payload.slice(), USAGE_FIELDS));
   }
-  return usages;
+  return { usages, model: isStep ? "" : textAt(inner, 19) };
 }
 
 const DIVE_TAG = /\[dive:([A-Za-z0-9_-]+) /g;
@@ -353,7 +378,7 @@ function tagsIn(bytes: Uint8Array | null | undefined, into: Set<string>): void {
 interface AgCacheEntry {
   stamp: string;
   tags: Set<string>;
-  totals: Omit<Tokens, "spent">;
+  totals: Used[];
 }
 const agCache = new Map<string, AgCacheEntry>();
 
@@ -370,25 +395,26 @@ function stampOf(file: string): string {
   return stamp;
 }
 
-function scanAntigravity(file: string): { tags: Set<string>; totals: Omit<Tokens, "spent"> } {
+function scanAntigravity(file: string): { tags: Set<string>; totals: Used[] } {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout = 100");
     const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as any[]).map((r) => String(r.name)));
     const tags = new Set<string>();
-    const candidates: { totals: Omit<Tokens, "spent">; keys: string[] }[] = [];
-    const add = (usage: Fields) => {
+    const candidates: { totals: TokenCounts; keys: string[]; model: string }[] = [];
+    const add = (usage: Fields, model = "") => {
       const out = Math.max(numAt(usage, 3), numAt(usage, 9) + numAt(usage, 10));
       const totals = { input: numAt(usage, 2), cacheWrite: numAt(usage, 4), cacheRead: numAt(usage, 5), output: out };
       if (totals.input + totals.cacheWrite + totals.cacheRead + totals.output === 0) return;
       const keys = [11, 12, 7].map((f) => textAt(usage, f)).filter(Boolean);
-      candidates.push({ totals, keys });
+      candidates.push({ totals, keys, model });
     };
     if (tables.has("gen_metadata")) {
       for (const row of db.prepare("SELECT data FROM gen_metadata").all() as any[]) {
         if (!row.data) continue;
         try {
-          for (const usage of usagesIn(row.data, false)) add(usage);
+          const { usages, model } = usagesIn(row.data, false);
+          for (const usage of usages) add(usage, model);
         } catch {
           /* one odd row shouldn't hide the rest */
         }
@@ -405,7 +431,7 @@ function scanAntigravity(file: string): { tags: Set<string>; totals: Omit<Tokens
         for (const column of ["metadata", "error_details", "permissions", "task_details", "render_info", "step_payload"]) tagsIn(row[column], tags);
         if (!row.metadata) continue;
         try {
-          for (const usage of usagesIn(row.metadata, true)) add(usage);
+          for (const usage of usagesIn(row.metadata, true).usages) add(usage);
         } catch {
           /* skip broken row */
         }
@@ -426,6 +452,7 @@ function scanAntigravity(file: string): { tags: Set<string>; totals: Omit<Tokens
       b = find(b);
       if (a === b) return;
       parent[a] = b;
+      candidates[b].model ||= candidates[a].model;
       const A = candidates[a].totals;
       const B = candidates[b].totals;
       candidates[b].totals = {
@@ -443,15 +470,16 @@ function scanAntigravity(file: string): { tags: Set<string>; totals: Omit<Tokens
         else merge(i, seen);
       }
     });
-    const roots = new Set(candidates.map((_, i) => find(i)));
-    const totals = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
-    for (const root of roots) {
-      const t = candidates[root].totals;
-      totals.input += t.input;
-      totals.cacheWrite += t.cacheWrite;
-      totals.cacheRead += t.cacheRead;
-      totals.output += t.output;
-    }
+    const roots = [...new Set(candidates.map((_, i) => find(i)))];
+    // A call logged without its model is taken to be the conversation's last named one.
+    const fallback = roots.map((r) => candidates[r].model).filter(Boolean).at(-1) ?? "unknown";
+    const totals = byModel(
+      roots.map((r) => {
+        const model = candidates[r].model || fallback;
+        // Antigravity's Claude models have a limit of their own, apart from Gemini's.
+        return { ...candidates[r].totals, model, tool: model.startsWith("gemini") ? ("google" as const) : ("other" as const) };
+      }),
+    );
     return { tags, totals };
   } finally {
     try {
@@ -462,8 +490,8 @@ function scanAntigravity(file: string): { tags: Set<string>; totals: Omit<Tokens
   }
 }
 
-function countAntigravity(dirs: string[], diveId: string): Omit<Tokens, "spent"> {
-  const totals = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+function countAntigravity(dirs: string[], diveId: string): Used[] {
+  const totals: Used[] = [];
   const seen = new Set<string>();
   for (const dir of dirs) {
     let names: string[];
@@ -488,11 +516,7 @@ function countAntigravity(dirs: string[], diveId: string): Omit<Tokens, "spent">
           continue;
         }
       }
-      if (!entry.tags.has(diveId)) continue;
-      totals.input += entry.totals.input;
-      totals.cacheWrite += entry.totals.cacheWrite;
-      totals.cacheRead += entry.totals.cacheRead;
-      totals.output += entry.totals.output;
+      if (entry.tags.has(diveId)) totals.push(...entry.totals);
     }
   }
   return totals;
@@ -509,10 +533,5 @@ export async function countDive(divesDir: string, diveId: string, roots: MeterRo
   const claude = await countClaude(divesDir, tag, options.claudeHome);
   const opencode = countOpenCode(options.opencodeDb, divesDir, tag);
   const antigravity = countAntigravity(options.antigravityDirs, diveId);
-  return withSpent({
-    input: claude.input + opencode.input + antigravity.input,
-    cacheWrite: claude.cacheWrite + opencode.cacheWrite + antigravity.cacheWrite,
-    cacheRead: claude.cacheRead + opencode.cacheRead + antigravity.cacheRead,
-    output: claude.output + opencode.output + antigravity.output,
-  });
+  return withSpent([...claude, ...opencode, ...antigravity]);
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { RunCommand } from "./command.ts";
 import type { Library } from "./library.ts";
 import type { Choose } from "./models.ts";
+import type { Count } from "./runner.ts";
 import { LEAN_VERSION, readAnswer, type MakePrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { Credit, Dive } from "./types.ts";
@@ -43,7 +44,7 @@ export interface CreditParts {
   divesDir: string;
   shifts: Shifts;
   prompt: MakePrompt;
-  count: (id: string) => Promise<number>;
+  count: Count;
   choose: Choose;
   /** The name you want on your results. */
   name: () => string;
@@ -83,8 +84,8 @@ export function createCredit(parts: CreditParts) {
         change(id, { run: { threadId: started.threadId, runId: started.runId } });
       }
       const { seen, why } = await shifts.finish(owner, started, tag, pick, () => {});
-      const spent = await parts.count(id);
-      change(id, {}, { spent: Math.max(spent, library.get(id)!.spent) });
+      const { spent, cost = null } = await parts.count(id);
+      change(id, {}, spent > library.get(id)!.spent ? { spent, cost } : {});
       if (seen === "waiting") return fail("The agent asked a question instead of finishing. Try again.");
       if (seen === "failed") return fail(why);
       const said = readAnswer(join(dir, "answer.json"), creditSchema);

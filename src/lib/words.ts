@@ -57,3 +57,13 @@ export function phaseText(dive: Dive): string {
       return ENDINGS[dive.end!];
   }
 }
+
+const PLAN_NAMES: Record<string, string> = { claude: "Claude", google: "Gemini", opencode: "OpenCode", other: "other plans" };
+
+/** "$3.10 on Claude, $0.40 on OpenCode". Empty when nothing has been priced. */
+export function workText(cost: Dive["cost"]): string {
+  const parts = Object.entries(cost?.usd ?? {}).filter(([, usd]) => usd > 0);
+  if (!parts.length) return "";
+  const text = parts.map(([plan, usd]) => `$${usd.toFixed(2)} on ${PLAN_NAMES[plan] ?? plan}`).join(", ");
+  return cost!.unpriced.length ? `${text}, not counting models with no price` : text;
+}
