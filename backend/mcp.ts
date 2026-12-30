@@ -64,7 +64,7 @@ export function createT3Mcp(run: RunCommand, options: McpOptions = {}): Mcp {
       "--subject",
       "mcp-client",
       "--label",
-      "Math Harness",
+      "TokenSolve",
       "--token-only",
     ]);
     if (code !== 0) {
@@ -120,7 +120,7 @@ export function createT3Mcp(run: RunCommand, options: McpOptions = {}): Mcp {
       jsonrpc: "2.0",
       id: 1,
       method: "initialize",
-      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "Math Harness", version: "1.0.0" } },
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "TokenSolve", version: "1.0.0" } },
     });
     if (init.status === 401) throw new McpError("failed", "unauthorized");
     if (init.status !== 200 || !init.sid) throw new McpError(init.status >= 500 || init.status === 0 ? "not_running" : "failed", "T3 Code didn't answer.");

@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Status: design approved (`docs/superpowers/specs/`). All of it is built and works in the demo. It hasn't been run with real agents. The app has no final name.
+Status: design approved (`docs/superpowers/specs/`). All of it is built and works in the demo. It hasn't been run with real agents. The app is called TokenSolve.
 
 ## Platform
 

@@ -28,7 +28,7 @@ jobs:
       - name: Click through the packaged app
         run: node scripts/click-through.mjs shots
         env:
-          MATH_HARNESS_PACKAGED: "1"
+          TOKENSOLVE_PACKAGED: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,6 +49,6 @@ jobs:
           pattern: app-*
           merge-multiple: true
           path: files
-      - run: gh release create "$GITHUB_REF_NAME" files/*.zip --title "Math Harness $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+      - run: gh release create "$GITHUB_REF_NAME" files/*.zip --title "TokenSolve $GITHUB_REF_NAME" --notes-file docs/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

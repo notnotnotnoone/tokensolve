@@ -6,11 +6,11 @@ import { join, resolve } from "node:path";
 
 const out = process.argv[2];
 mkdirSync(out, { recursive: true });
-const env = { ...process.env, MATH_HARNESS_HIDDEN: "1" };
+const env = { ...process.env, TOKENSOLVE_HIDDEN: "1" };
 delete env.ELECTRON_RUN_AS_NODE;
-// MATH_HARNESS_PACKAGED clicks through the app scripts/package.mjs made instead.
-const packaged = process.platform === "darwin" ? "release/Math Harness-darwin-arm64/Math Harness.app/Contents/MacOS/Math Harness" : "release/Math Harness-win32-x64/Math Harness.exe";
-const app = await _electron.launch(env.MATH_HARNESS_PACKAGED ? { executablePath: resolve(packaged), args: ["--fake"], env } : { executablePath: electron, args: [".", "--fake"], env });
+// TOKENSOLVE_PACKAGED clicks through the app scripts/package.mjs made instead.
+const packaged = process.platform === "darwin" ? "release/TokenSolve-darwin-arm64/TokenSolve.app/Contents/MacOS/TokenSolve" : "release/TokenSolve-win32-x64/TokenSolve.exe";
+const app = await _electron.launch(env.TOKENSOLVE_PACKAGED ? { executablePath: resolve(packaged), args: ["--fake"], env } : { executablePath: electron, args: [".", "--fake"], env });
 const page = await app.firstWindow();
 page.setDefaultTimeout(45_000);
 // Links and folders are noted here instead of really opening.

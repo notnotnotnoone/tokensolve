@@ -5,8 +5,8 @@ The first release.
 - Windows: `windows-x64.zip`
 
 **Open it**
-- Mac: unzip and move Math Harness to Applications. It isn't signed with an Apple developer account, so run `xattr -cr "/Applications/Math Harness.app"` in Terminal once, then open it.
-- Windows: unzip and run `Math Harness.exe`. If Windows warns you, choose More info, then Run anyway.
+- Mac: unzip and move TokenSolve to Applications. It isn't signed with an Apple developer account, so run `xattr -cr "/Applications/TokenSolve.app"` in Terminal once, then open it.
+- Windows: unzip and run `TokenSolve.exe`. If Windows warns you, choose More info, then Run anyway.
 
 **You need** T3 Code open, the GitHub CLI logged in (`gh auth login`), and Node installed. Lean checks run in a private repo of yours, set up as in the README.
 

@@ -1,9 +1,9 @@
 // The narrow bridge the window uses.
 import { contextBridge, ipcRenderer } from "electron";
-import type { AppState, Harness } from "../src/lib/api.ts";
+import type { AppState, TokenSolve } from "../src/lib/api.ts";
 
-const harness: Harness = {
-  invoke: (command, args) => ipcRenderer.invoke("harness:invoke", command, args),
-  onState: (listen) => void ipcRenderer.on("harness:state", (_event, state: AppState) => listen(state)),
+const api: TokenSolve = {
+  invoke: (command, args) => ipcRenderer.invoke("tokensolve:invoke", command, args),
+  onState: (listen) => void ipcRenderer.on("tokensolve:state", (_event, state: AppState) => listen(state)),
 };
-contextBridge.exposeInMainWorld("harness", harness);
+contextBridge.exposeInMainWorld("tokensolve", api);

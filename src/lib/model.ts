@@ -26,7 +26,7 @@ export function elapsed(ms: number): string {
 }
 
 const PALETTE = ["lime", "sky", "lilac", "coral", "teal", "yellow", "pink"] as const;
-const COLOR_KEY = "math-harness.colors";
+const COLOR_KEY = "tokensolve.colors";
 const remembered: Record<string, number> = readColors();
 
 function readColors(): Record<string, number> {

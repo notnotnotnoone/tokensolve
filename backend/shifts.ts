@@ -52,7 +52,7 @@ export function createShifts(t3: T3, dir: string, sleep: (ms: number) => Promise
     send: (owner: Owner, { tag, maybeSent, ...shift }: Outgoing): Promise<Started> =>
       patiently(owner, async (retrying) => {
         const look = retrying || maybeSent;
-        if (!look) await t3.ensureProject(dir, "Math Harness");
+        if (!look) await t3.ensureProject(dir, "TokenSolve");
         const sent = look ? await t3.findByTag(dir, tag) : null;
         if (sent) return sent;
         try {

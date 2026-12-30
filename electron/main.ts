@@ -1,5 +1,5 @@
 // The desktop window around the engine. `--fake` runs a demo with stand-in agents, for free.
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
@@ -31,7 +31,10 @@ import type { AppState, Commands, Reply } from "../src/lib/api.ts";
 if (process.platform === "darwin") process.env.PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin")].join(":");
 
 const fake = process.argv.includes("--fake");
-const home = fake ? mkdtempSync(join(tmpdir(), "math-harness-demo-")) : (process.env.MATH_HARNESS_HOME ?? join(app.getPath("appData"), "Math Harness"));
+const home = fake ? mkdtempSync(join(tmpdir(), "tokensolve-demo-")) : (process.env.TOKENSOLVE_HOME ?? join(app.getPath("appData"), "TokenSolve"));
+// Saved work from before the app was renamed. TODO: drop once nobody has the old folder.
+const before = join(app.getPath("appData"), "Math Harness");
+if (!fake && !process.env.TOKENSOLVE_HOME && !existsSync(home) && existsSync(before)) renameSync(before, home);
 mkdirSync(home, { recursive: true });
 app.setPath("userData", join(home, "window"));
 
@@ -73,7 +76,7 @@ async function start(): Promise<void> {
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
   const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state(), outlook: outlook(settings, market) });
-  const onChange = () => win && !win.isDestroyed() && win.webContents.send("harness:state", state());
+  const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
 
   const gh = command("gh");
   let connect = async (): Promise<void> => {};
@@ -178,7 +181,7 @@ async function start(): Promise<void> {
       void shell.openExternal(url);
     },
   };
-  ipcMain.handle("harness:invoke", async (event, name: string, args: unknown): Promise<Reply> => {
+  ipcMain.handle("tokensolve:invoke", async (event, name: string, args: unknown): Promise<Reply> => {
     if (event.sender !== win?.webContents || !Object.hasOwn(commands, name)) return { ok: false, error: "The app didn't understand that." };
     try {
       const id = (await commands[name as keyof Commands](args)) || undefined;
@@ -193,12 +196,12 @@ async function start(): Promise<void> {
     height: 900,
     minWidth: 720,
     minHeight: 560,
-    title: "Math Harness",
+    title: "TokenSolve",
     backgroundColor: "#060607",
     autoHideMenuBar: true,
-    show: !process.env.MATH_HARNESS_HIDDEN,
+    show: !process.env.TOKENSOLVE_HIDDEN,
     // A hidden window only paints when drawn off-screen, which the click-through needs.
-    webPreferences: { preload: join(app.getAppPath(), "dist-app", "preload.cjs"), offscreen: Boolean(process.env.MATH_HARNESS_HIDDEN) },
+    webPreferences: { preload: join(app.getAppPath(), "dist-app", "preload.cjs"), offscreen: Boolean(process.env.TOKENSOLVE_HIDDEN) },
   });
   win.on("closed", () => (win = null));
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -224,7 +227,7 @@ else {
     .whenReady()
     .then(start)
     .catch((error) => {
-      dialog.showErrorBox("Math Harness couldn't start", error instanceof Error ? error.message : String(error));
+      dialog.showErrorBox("TokenSolve couldn't start", error instanceof Error ? error.message : String(error));
       app.exit(1);
     });
 }

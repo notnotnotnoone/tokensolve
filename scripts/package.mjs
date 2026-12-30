@@ -16,9 +16,9 @@ for (const folder of ["dist", "dist-app", "prompts"]) cpSync(folder, join(stage,
 writeFileSync(join(stage, "package.json"), JSON.stringify({ name, productName, version, main }));
 
 // Not an archive: agents run dist-app/check.cjs with plain Node, which can't read inside one.
-const [out] = await packager({ dir: stage, out: "release", platform: process.platform, arch, electronVersion: devDependencies.electron, asar: false, prune: false, appBundleId: "io.github.notnotnotnoone.mathharness" });
+const [out] = await packager({ dir: stage, out: "release", platform: process.platform, arch, electronVersion: devDependencies.electron, asar: false, prune: false, appBundleId: "io.github.notnotnotnoone.tokensolve" });
 
-const zip = resolve("release", `Math-Harness-${version}-${mac ? "mac-apple-silicon" : "windows-x64"}.zip`);
+const zip = resolve("release", `TokenSolve-${version}-${mac ? "mac-apple-silicon" : "windows-x64"}.zip`);
 if (mac) {
   const bundle = join(out, `${productName}.app`);
   // Apple Silicon won't open a changed app unless it's signed again, even by nobody.

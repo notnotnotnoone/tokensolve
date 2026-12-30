@@ -1,4 +1,4 @@
-# Math Harness
+# TokenSolve
 
 Finds unsolved math problems, points AI agents at them, and gets you credit for what they solve. Agents work in T3 Code. Lean checks their proofs on GitHub's computers, so you don't install it.
 
@@ -34,7 +34,7 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 - `src/`, `electron/`: the window
 - `docs/problem-suite.md`: how to test it with real agents
 
-Everything is saved in `%APPDATA%\Math Harness`, or `~/Library/Application Support/Math Harness` on a Mac.
+Everything is saved in `%APPDATA%\TokenSolve`, or `~/Library/Application Support/TokenSolve` on a Mac.
 
 To make a release, raise the version in `package.json`, push a tag such as `v0.2.0`, and if no build starts, run `gh workflow run release.yml --ref v0.2.0`. GitHub builds, tests and publishes both versions.
 

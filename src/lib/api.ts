@@ -45,12 +45,12 @@ export type Commands = {
   open: { url: string };
 };
 export type Reply = { ok: true; state: AppState; id?: string } | { ok: false; error: string };
-export interface Harness {
+export interface TokenSolve {
   invoke<K extends keyof Commands>(command: K, args?: Commands[K]): Promise<Reply>;
   onState(listen: (state: AppState) => void): void;
 }
 declare global {
   interface Window {
-    harness: Harness;
+    tokensolve: TokenSolve;
   }
 }

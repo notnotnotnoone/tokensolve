@@ -15,7 +15,7 @@ import { huntNeeds, huntStatus, needsYou } from "./lib/words";
 
 /** The tab for problems you typed in yourself. */
 const OWN = "own";
-const LAST_SEEN = "math-harness.last-seen";
+const LAST_SEEN = "tokensolve.last-seen";
 
 function lastSeen(): number {
   try {
@@ -51,8 +51,8 @@ export default function App() {
   const [opened] = useState(() => ({ at: Date.now(), last: lastSeen() }));
 
   useEffect(() => {
-    window.harness.onState(setState);
-    void window.harness.invoke("state").then((reply) => (reply.ok ? setState(reply.state) : setError(reply.error)));
+    window.tokensolve.onState(setState);
+    void window.tokensolve.invoke("state").then((reply) => (reply.ok ? setState(reply.state) : setError(reply.error)));
     const seen = () => {
       try {
         localStorage.setItem(LAST_SEEN, String(Date.now()));
@@ -65,7 +65,7 @@ export default function App() {
   }, []);
 
   async function call<K extends keyof Commands>(command: K, args: Commands[K]) {
-    const reply = await window.harness.invoke(command, args);
+    const reply = await window.tokensolve.invoke(command, args);
     setError(reply.ok ? null : reply.error);
     if (reply.ok) setState(reply.state);
     return reply;
@@ -142,7 +142,7 @@ export default function App() {
       <PlansContext value={{ view: state.plans, save: async (next) => (await call("savePlans", next)).ok, Dialog: Sheet }}>
       <div className="app">
         <header className="bar">
-          <h1>Math Harness</h1>
+          <h1>TokenSolve</h1>
           <span className="bar-note">{state.demo ? "Demo with pretend agents" : sinceThen(dives, opened.last, opened.at)}</span>
           <button type="button" className="btn icon" aria-label="Your wins" title="Your wins" onClick={() => setSheet("wins")}>
             <Trophy size={16} aria-hidden="true" />
