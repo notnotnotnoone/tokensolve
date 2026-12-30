@@ -6,10 +6,12 @@ Finds unsolved math problems, points AI agents at them, and gets you credit for 
 
 ## Get it
 
-Download the latest zip from the [Releases page](https://github.com/notnotnotnoone/tokensolve/releases/latest). [Release notes](docs/release-notes.md) say how to open it on each system.
+Download the installer from the [Releases page](https://github.com/notnotnotnoone/tokensolve/releases/latest).
 
-- **Mac (Apple Silicon, M1 or newer):** `TokenSolve-0.1.0-mac-apple-silicon.zip`
-- **Windows x64:** `TokenSolve-0.1.0-windows-x64.zip`
+- **Mac (Apple Silicon, M1 or newer):** open the `.dmg` and drag TokenSolve into Applications.
+- **Windows x64:** run the `TokenSolve-Setup-….exe` installer. It installs for your user only and opens the app when done.
+
+Neither installer is signed with a paid certificate yet, so both systems show a one-time warning. [Release notes](docs/release-notes.md) give the exact steps.
 
 You need T3 Code open, the GitHub CLI logged in (`gh auth login`), and Node installed. Lean checks run in a private repo of yours, set up as in [lean/README.md](lean/README.md).
 
@@ -65,7 +67,7 @@ The real app needs T3 Code open and the GitHub CLI logged in (`gh auth login`).
 
 Everything is saved in `%APPDATA%\TokenSolve`, or `~/Library/Application Support/TokenSolve` on a Mac.
 
-To make a release, raise the version in `package.json`, push a tag such as `v0.2.0`, and if no build starts, run `gh workflow run release.yml --ref v0.2.0`. GitHub builds, tests and publishes both versions.
+To make a release, edit `docs/release-notes.md`, raise the version in `package.json` (`npm version 0.2.0 --no-git-tag-version`), commit both, and push a matching tag such as `v0.2.0`. If no build starts, run `gh workflow run release.yml --ref v0.2.0`. GitHub builds, tests and publishes `TokenSolve-Setup-<version>.exe` for Windows and `TokenSolve-<version>-mac-apple-silicon.dmg` for Mac. To try packaging locally, run `npm run package`; it builds the installer for the computer you're on into `release/`.
 
 ## Test it
 

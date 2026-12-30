@@ -37,7 +37,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.os }}
-          path: release/*.zip
+          path: |
+            release/*.exe
+            release/*.dmg
 
   publish:
     needs: build
@@ -49,6 +51,6 @@ jobs:
           pattern: app-*
           merge-multiple: true
           path: files
-      - run: gh release create "$GITHUB_REF_NAME" files/*.zip --title "TokenSolve $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+      - run: gh release create "$GITHUB_REF_NAME" files/*.exe files/*.dmg --title "TokenSolve $GITHUB_REF_NAME" --notes-file docs/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -9,7 +9,7 @@ mkdirSync(out, { recursive: true });
 const env = { ...process.env, TOKENSOLVE_HIDDEN: "1" };
 delete env.ELECTRON_RUN_AS_NODE;
 // TOKENSOLVE_PACKAGED clicks through the app scripts/package.mjs made instead.
-const packaged = process.platform === "darwin" ? "release/TokenSolve-darwin-arm64/TokenSolve.app/Contents/MacOS/TokenSolve" : "release/TokenSolve-win32-x64/TokenSolve.exe";
+const packaged = process.platform === "darwin" ? "release/mac-arm64/TokenSolve.app/Contents/MacOS/TokenSolve" : "release/win-unpacked/TokenSolve.exe";
 const app = await _electron.launch(env.TOKENSOLVE_PACKAGED ? { executablePath: resolve(packaged), args: ["--fake"], env } : { executablePath: electron, args: [".", "--fake"], env });
 const page = await app.firstWindow();
 page.setDefaultTimeout(45_000);

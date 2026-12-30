@@ -1,9 +1,10 @@
 {
   "name": "tokensolve",
   "productName": "TokenSolve",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Points AI agents at unsolved math and brings back proofs a computer has checked.",
+  "author": "Daniel",
   "type": "module",
   "main": "dist-app/main.cjs",
   "scripts": {
@@ -11,13 +12,13 @@
     "test": "vitest run",
     "build": "npm run typecheck && vite build && node scripts/build.mjs",
     "start": "npm run build && electron .",
-    "fake": "npm run build && electron . --fake"
+    "fake": "npm run build && electron . --fake",
+    "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
     "@fontsource-variable/geist": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.0.0",
@@ -25,6 +26,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.469.0",
     "playwright-core": "^1.66.1",

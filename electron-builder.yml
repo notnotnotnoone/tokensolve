@@ -1,0 +1,53 @@
+# Builds a one-step installer: a setup .exe on Windows and a .dmg for Apple Silicon Macs.
+appId: io.github.notnotnotnoone.tokensolve
+productName: TokenSolve
+directories:
+  output: release
+  buildResources: build
+
+# Not an archive: agents run dist-app/check.cjs with plain Node, which can't read inside one.
+asar: false
+npmRebuild: false
+files:
+  - dist/**/*
+  - dist-app/**/*
+  - prompts/**/*
+  - package.json
+
+afterPack: build/after-pack.cjs
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ${productName}-Setup-${version}.${ext}
+  shortcutName: TokenSolve
+  uninstallDisplayName: TokenSolve ${version}
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  # No Apple developer account yet; build/after-pack.cjs signs ad-hoc instead.
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: ${productName}-${version}-mac-apple-silicon.${ext}
+
+dmg:
+  title: TokenSolve ${version}
+  icon: build/icon.icns
+  contents:
+    - x: 140
+      y: 200
+    - x: 420
+      y: 200
+      type: link
+      path: /Applications
