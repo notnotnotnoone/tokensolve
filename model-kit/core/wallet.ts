@@ -120,10 +120,12 @@ export function limitsOf(settings: PlanSettings, meters: Meters, rates: Record<s
 }
 
 /** Whose plan a model comes out of. Null for one nothing can be shared from, such as Antigravity's Claude. */
-export function toolOf(provider: "claudeAgent" | "antigravity" | "opencode", model: string): Tool | null {
+/** Which of the owner's own plans a pick draws on. A borrowed provider (TokenShare) isn't one of them. */
+export function toolOf(provider: string, model: string): Tool | null {
   if (provider === "claudeAgent") return "claude";
   if (provider === "opencode") return model.startsWith("opencode-go/") ? "opencode" : null;
-  return model.startsWith("gemini") ? "google" : null;
+  if (provider === "antigravity") return model.startsWith("gemini") ? "google" : null;
+  return null;
 }
 
 /**

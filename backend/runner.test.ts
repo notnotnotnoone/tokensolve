@@ -19,7 +19,7 @@ const prompt = loadPrompts(join(import.meta.dirname, "../prompts"));
 const input = { name: "Odd sums", ask: "Prove the first n odd numbers add up to n squared.", kind: "full" as const, budget: 8 * M };
 
 /** `open()` again is the app being closed and reopened: only the disk and T3 carry over. */
-function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["broke"], projectosEnd?: (dive: Dive) => void) {
+function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["broke"], projectosEnd?: (dive: Dive) => void, borrowPick?: RunnerParts["borrowPick"]) {
   const dives = join(home, "dives");
   const fake = fakeWorld(dives, () => script);
   const sleeps: number[] = [];
@@ -46,6 +46,7 @@ function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["bro
       now: () => 1_700_000_000_000 + sleeps.length,
       onChange: () => {},
       projectosEnd,
+      borrowPick,
     });
     return { library, runner, get: (id: string) => library.get(id)! };
   };
@@ -305,4 +306,21 @@ test("without a ProjectOS box the prompts say nothing about hos", async () => {
   expect(app.get(id)).toMatchObject({ end: "solved", projectosBox: null });
   expect(s.world.begun.length).toBeGreaterThan(0);
   for (const begun of s.world.begun) expect(begun.prompt).not.toContain("hos update");
+});
+
+test("a dive that borrows from TokenShare sends every shift to that entry", async () => {
+  const entry = `squad-tool-${"a".repeat(24)}`;
+  const s = setup(
+    { lead: [{ pieces: ["Dive.one", "Dive.two"] }, { state: "done", pieces: ["Dive.one", "Dive.two"] }] },
+    fakeLean([gap(1), (p) => ({ ...gap(2)(p), main: { ok: true } })]),
+    undefined,
+    undefined,
+    (id, role) => ({ provider: id, model: role === "lead" || role === "referee" ? "claude-opus-5-6" : "claude-sonnet-5-6", effort: "high" as const }),
+  );
+  const app = s.open();
+  const id = app.runner.launch(input, undefined, undefined, entry);
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ end: "solved", borrow: entry });
+  expect(s.world.begun.length).toBeGreaterThan(0);
+  for (const begun of s.world.begun) expect(begun.pick.provider).toBe(entry);
 });

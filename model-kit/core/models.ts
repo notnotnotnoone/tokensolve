@@ -44,7 +44,8 @@ export const MODELS: readonly ModelInfo[] = [
 ];
 
 export interface Pick {
-  provider: Provider;
+  /** A built-in provider (claudeAgent, antigravity, opencode) or a T3 provider instance id, like TokenShare's squad entry. */
+  provider: Provider | (string & {});
   model: string;
   effort: Effort;
   /** Why the hiring manager took it, in a few words. */
@@ -57,19 +58,19 @@ let catalog: readonly ModelInfo[] = MODELS;
 export const setCatalog = (list: readonly ModelInfo[]) => void (catalog = list.length ? list : MODELS);
 export const allModels = () => catalog;
 /** Some models are on two providers, so say which when it matters. */
-export const findModel = (model: string, provider?: Provider): ModelInfo | undefined => {
+export const findModel = (model: string, provider?: string): ModelInfo | undefined => {
   const named = (list: readonly ModelInfo[]) => list.find((m) => m.id === model && (!provider || m.provider === provider));
   return named(catalog) ?? named(MODELS);
 };
 export const providerOf = (model: string): Provider => findModel(model)?.provider ?? "claudeAgent";
 /** Efforts this model can take, strongest-last. Unknown models keep every choice, and some take none. */
-export const effortsFor = (model: string, provider?: Provider): Effort[] => {
+export const effortsFor = (model: string, provider?: string): Effort[] => {
   const info = findModel(model, provider);
   return info ? EFFORTS.filter((e) => info.efforts[e] !== undefined) : [...EFFORTS];
 };
 
 /** The closest effort this model accepts. Missing middle steps lean towards High rather than the extremes. */
-export function resolveEffort(model: string, wanted: Effort, provider?: Provider): Effort {
+export function resolveEffort(model: string, wanted: Effort, provider?: string): Effort {
   const info = findModel(model, provider);
   if (!info || info.efforts[wanted] !== undefined) return wanted;
   const valid = effortsFor(model, provider);

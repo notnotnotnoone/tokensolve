@@ -94,6 +94,8 @@ export const huntSchema = z.object({
   stopping: z.boolean(),
   /** The ProjectOS box this search reports to, when its agents report with `hos`. */
   projectosBox: z.string().max(200).nullable().default(null),
+  /** The TokenShare entry this search borrows quota from (a T3 provider instance id), or null. */
+  borrow: z.string().max(120).nullable().default(null),
   /** Set when the search spends shares of plans. Then `budget` is only a guess in tokens. */
   shares: z.array(shareSchema).nullable().default(null),
   cost: z.object({ usd: z.record(z.string(), z.number()), unpriced: z.array(z.string()) }).nullable().default(null),
@@ -115,6 +117,8 @@ export const startSchema = z.object({
   shares: z.array(shareSchema).min(1).max(3).optional(),
   /** Set by the app after it makes a box for this search with `hos add`. */
   projectosBox: z.string().max(200).nullable().optional(),
+  /** The TokenShare entry this search borrows quota from; checked against T3's entries by the app. */
+  borrow: z.string().max(120).nullable().optional(),
 });
 export type StartHunt = z.input<typeof startSchema>;
 
@@ -166,6 +170,7 @@ export function newHunt(id: string, input: z.output<typeof startSchema>, created
     id,
     name: safeName(input.ask || (input.kind === "solve" ? "Anything good" : "Recent papers")),
     projectosBox: input.projectosBox ?? null,
+    borrow: input.borrow ?? null,
     createdAt,
     spent: 0,
     cost: null,

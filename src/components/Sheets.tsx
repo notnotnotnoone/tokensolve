@@ -18,6 +18,7 @@ import {
   type Mode,
   type Pick,
 } from "../../backend/models.ts";
+import type { BorrowEntry } from "../../backend/tokenshare.ts";
 import { ROLES, type AnyRole, type Dive, type Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
 import { compactTokens } from "../lib/model";
@@ -30,7 +31,7 @@ import { Options, Sheet } from "./ui";
 type Kind = "solve" | "papers" | "own";
 /** Who a search sends, by what it's doing. */
 const HUNT_JOBS: Record<"solve" | "sweep" | "deep", AnyRole[]> = { solve: ["scout", "guesser"], sweep: ["field", "reader", "rechecker"], deep: ["field", "reader", "rechecker"] };
-export type Start = { hunt: StartHunt & { projectos?: boolean; coma?: boolean } } | { own: Launch & { projectos?: boolean; coma?: boolean } };
+export type Start = { hunt: StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string } } | { own: Launch & { projectos?: boolean; coma?: boolean; borrow?: string } };
 
 const ABOUT: Record<Kind, string> = {
   solve: "Agents look for unsolved problems that are worth your tokens, and check what people already tried.",
@@ -38,12 +39,14 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, money, onStart, onCancel, projectos, coma }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean; coma?: boolean }) {
+export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, borrow = [] }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[] }) {
   const [kind, setKind] = useState<Kind>("solve");
   // Shown only when `hos` is installed, set up, and the ProjectOS server answers.
   const [report, setReport] = useState(false);
   // Shown only when the `coma` command is on PATH.
   const [keepAwake, setKeepAwake] = useState(false);
+  // Only the TokenShare entries T3 Code really has ("Squad's Claude Code"); "" means use my own plans.
+  const [borrowId, setBorrowId] = useState("");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [how, setHow] = useState<"sweep" | "deep">("sweep");
@@ -68,9 +71,10 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma }:
         const budget = millions * 1_000_000;
         const toProjectos = report && projectos ? { projectos: true } : {};
         const withComa = keepAwake && coma ? { coma: true } : {};
+        const borrowing = borrowId && borrow.some((entry) => entry.id === borrowId) ? { borrow: borrowId } : {};
         const start: Start = own
-          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa } };
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing } }
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -152,6 +156,26 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma }:
         {sharing ? <ShareSliders id="search-budget" shares={sharing} /> : <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />}
       </div>
       <Plans />
+      {borrow.length > 0 && (
+        <>
+          <label className="label" htmlFor="borrow-quota">
+            Borrow quota from TokenShare
+          </label>
+          <select id="borrow-quota" className="field" value={borrowId} onChange={(event) => setBorrowId(event.target.value)}>
+            <option value="">Off: use my own plans</option>
+            {borrow.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+          {borrowId && (
+            <p className="muted mt-2 text-[13px]">
+              Every agent in this {own ? "problem" : "search"} runs on {borrow.find((entry) => entry.id === borrowId)?.name}. Those turns run on the lender's computer on their plan, the way TokenShare works, and the cost goes on their share.
+            </p>
+          )}
+        </>
+      )}
       {projectos && (
         <label className="check">
           <input type="checkbox" checked={report} onChange={(event) => setReport(event.target.checked)} />
@@ -191,11 +215,11 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma }:
   );
 }
 
-export function HuntSheet({ problem, money, onStart, onClose, projectos, coma }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean; coma?: boolean }) {
+export function HuntSheet({ problem, money, onStart, onClose, projectos, coma, borrow }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[] }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
-      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} coma={coma} />
+      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} coma={coma} borrow={borrow} />
     </Sheet>
   );
 }

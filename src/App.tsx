@@ -133,7 +133,7 @@ export default function App() {
   let left = (
     <section className="tile proposals first-run">
       <h2>What should it look for?</h2>
-      <HuntForm problem={state.problem} money={money} onStart={start} projectos={state.projectos.available} coma={state.coma.available} />
+      <HuntForm problem={state.problem} money={money} onStart={start} projectos={state.projectos.available} coma={state.coma.available} borrow={state.borrow.entries} />
     </section>
   );
   if (shown) {
@@ -243,7 +243,7 @@ export default function App() {
             </div>
           </Sheet>
         )}
-        {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} projectos={state.projectos.available} coma={state.coma.available} />}
+        {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} projectos={state.projectos.available} coma={state.coma.available} borrow={state.borrow.entries} />}
         {sheet === "settings" && <SettingsSheet settings={state.settings} onSave={async (next) => (await call("saveSettings", next)).ok} onClose={close} />}
         {sheet === "wins" && (
           <WinsSheet

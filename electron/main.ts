@@ -26,6 +26,7 @@ import { createRunner } from "../backend/runner.ts";
 import { findCloud, loadSettings, saveSettings, settingsSchema, T3_COMMAND } from "../backend/setup.ts";
 import { createShifts } from "../backend/shifts.ts";
 import { createT3 } from "../backend/t3.ts";
+import { borrowPickFor, readBorrowEntries } from "../backend/tokenshare.ts";
 import { launchSchema, shareSchema } from "../backend/types.ts";
 import { toolOf } from "../model-kit/core/wallet.ts";
 import { MODELS } from "../backend/models.ts";
@@ -90,7 +91,7 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, power: comaStatus, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, power: comaStatus, borrow: { entries: fake ? [] : readBorrowEntries() }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
   // `coma check` is cheap and local. Only send a new state to the window when something changed.
   const refreshComa = async () => {
@@ -171,7 +172,7 @@ async function start(): Promise<void> {
   const shifts = createShifts(world.t3, divesDir, world.sleep);
   // Read each time, so a new choice applies from the next shift.
   const pick: Choose = (role, situation) => choose(settings, role, situation, market);
-  const shared = { library, divesDir, shifts, count: world.count, now: Date.now, choose: pick, onChange };
+  const shared = { library, divesDir, shifts, count: world.count, now: Date.now, choose: pick, onChange, borrowPick: (id: string, role: AnyRole) => borrowPickFor(id, role) };
   const runner = createRunner({
     ...shared,
     prompt,
@@ -203,12 +204,15 @@ async function start(): Promise<void> {
   const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<string | void> } = {
     state: () => {},
     startHunt: async (args) => {
-      const { projectos: report, coma: awake, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, borrow: borrowId, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = startSchema.parse(rest);
+      // Borrowing only from an entry T3 Code really has, chosen from what the window was shown.
+      const borrowed = typeof borrowId === "string" && borrowId ? readBorrowEntries().find((entry) => entry.id === borrowId) : null;
+      if (borrowId && !borrowed) throw new Error("That TokenShare quota is no longer offered. Pick another entry or Off.");
       // One click on "Report progress to ProjectOS" makes the box first, so every prompt can name it.
       const box = report ? await projectos.addBox(input.ask.trim() || (input.kind === "solve" ? "Problem search" : "Paper search")) : null;
       if (awake && !fake) coma.wake();
-      return hunter.start({ ...input, projectosBox: box });
+      return hunter.start({ ...input, projectosBox: box, borrow: borrowed?.id ?? null });
     },
     moreHunt: (args) => hunter.more(one.parse(args).id),
     stopHunt: (args) => hunter.stop(one.parse(args).id),
@@ -237,14 +241,16 @@ async function start(): Promise<void> {
           }),
         );
       }
-      return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i]))[0];
+      return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i], hunt?.borrow ?? null))[0];
     },
     launch: async (args) => {
-      const { projectos: report, coma: awake, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, borrow: borrowId, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = launchSchema.parse(rest);
+      const borrowed = typeof borrowId === "string" && borrowId ? readBorrowEntries().find((entry) => entry.id === borrowId) : null;
+      if (borrowId && !borrowed) throw new Error("That TokenShare quota is no longer offered. Pick another entry or Off.");
       const box = report ? await projectos.addBox(input.name) : null;
       if (awake && !fake) coma.wake();
-      return runner.launch(input, undefined, box);
+      return runner.launch(input, undefined, box, borrowed?.id ?? null);
     },
     stop: (args) => runner.stop(one.parse(args).id),
     fund: (args) => {

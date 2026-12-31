@@ -8,7 +8,7 @@ import type { Choose } from "./models.ts";
 import type { Count } from "./runner.ts";
 import { readAnswer, type MakeHuntPrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
-import type { DiveOrigin, Launch } from "./types.ts";
+import type { AnyRole, DiveOrigin, Launch } from "./types.ts";
 
 export interface HunterParts {
   library: Library;
@@ -19,7 +19,9 @@ export interface HunterParts {
   choose: Choose;
   /** For searches on shared plans: why the next agent can't be paid for. */
   broke?: (hunt: Hunt, pick: Pick, role: Job["role"]) => string | null;
-  launch: (input: Launch, origin: DiveOrigin, projectosBox?: string | null) => string;
+  launch: (input: Launch, origin: DiveOrigin, projectosBox?: string | null, borrow?: string | null) => string;
+  /** The pick for a role when the search borrows quota from a TokenShare entry; null when the entry is gone. */
+  borrowPick?: (id: string, role: AnyRole) => Pick | null;
   now: () => number;
   onChange: () => void;
 }
@@ -45,7 +47,7 @@ export function createHunter(parts: HunterParts) {
     const dir = join(parts.divesDir, `${id}-${shift}`);
     const owner: Owner = { waitingOn: () => library.hunt(id)?.waitingOn ?? null, wait: (waitingOn) => void change(id, (h) => ({ ...h, waitingOn })) };
     const hunt = library.hunt(id)!;
-    const pick = parts.choose(role, { budget: hunt.budget, harder: job.tries > 0, shares: hunt.shares, spent: hunt.cost?.usd });
+    const pick = (hunt.borrow && parts.borrowPick?.(hunt.borrow, role)) || parts.choose(role, { budget: hunt.budget, harder: job.tries > 0, shares: hunt.shares, spent: hunt.cost?.usd });
     const why = !job.run && hunt.shares ? parts.broke?.(hunt, pick, role) : null;
     if (why) return (h) => held(h, shift, why);
     try {
@@ -98,9 +100,10 @@ export function createHunter(parts: HunterParts) {
 
   const divesOf = (id: string) => library.dives().filter((d) => d.huntId === id);
   function promote(id: string): void {
-    for (const paper of toPromote(library.hunt(id)!, divesOf(id))) dive(id, paper.id, PROMOTED, true);
+    const borrow = library.hunt(id)?.borrow ?? null;
+    for (const paper of toPromote(library.hunt(id)!, divesOf(id))) dive(id, paper.id, PROMOTED, true, undefined, null, borrow);
   }
-  function dive(id: string, item: string, budget: number, auto = false, shares?: Launch["shares"], projectosBox?: string | null): string {
+  function dive(id: string, item: string, budget: number, auto = false, shares?: Launch["shares"], projectosBox?: string | null, borrow?: string | null): string {
     const hunt = library.hunt(id);
     const found = hunt?.problems.find((p) => p.id === item) ?? hunt?.papers.find((p) => p.id === item && p.state === "suspect");
     if (!found) throw new Error("That one isn't on the board any more.");
@@ -108,7 +111,7 @@ export function createHunter(parts: HunterParts) {
     const { source, ...input } = askOf(found);
     // A dig into a paper takes a quarter as much as the search was given.
     const dig = "verdict" in found || "url" in found ? hunt!.shares?.map((s) => ({ ...s, percent: s.percent / 4 })) : undefined;
-    return parts.launch({ ...input, budget, shares: shares ?? dig }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] }, projectosBox ?? null);
+    return parts.launch({ ...input, budget, shares: shares ?? dig }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] }, projectosBox ?? null, borrow ?? null);
   }
   function press(id: string, make: (hunt: Hunt) => Hunt): void {
     change(id, make);

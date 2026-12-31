@@ -4,6 +4,7 @@ import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
 import type { Limit, Share } from "../../model-kit/core/wallet.ts";
 import type { DiveEta } from "../../backend/lynxpace.ts";
 import type { Mode, ModelInfo, Outlook, Picks } from "../../backend/models.ts";
+import type { BorrowEntry } from "../../backend/tokenshare.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
 export interface AppState {
@@ -25,6 +26,8 @@ export interface AppState {
   coma: { available: boolean };
   /** What `coma check` reported last: mode, battery percent and why. Null when coma is not installed or did not answer. */
   power: { mode: string; battery: number; why: string } | null;
+  /** TokenShare entries in T3 Code this computer can borrow quota from ("Squad's Claude Code"). Empty when none. */
+  borrow: { entries: BorrowEntry[] };
   /** LynxPace's live ETA feed, read-only. */
   lynx: {
     /** True when LynxPace answered the last check. */
@@ -37,9 +40,9 @@ export interface AppState {
     allDoneByIso: string | null;
   };
 }
-/** A start with side options: `projectos` makes a box with `hos add` first; `coma` asks coma to keep the laptop awake. */
-export type StartHuntInput = StartHunt & { projectos?: boolean; coma?: boolean };
-export type LaunchInput = Launch & { projectos?: boolean; coma?: boolean };
+/** A start with side options: `projectos` makes a box with `hos add` first; `coma` asks coma to keep the laptop awake; `borrow` is a TokenShare entry id to run the roles on. */
+export type StartHuntInput = StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string };
+export type LaunchInput = Launch & { projectos?: boolean; coma?: boolean; borrow?: string };
 type One = { id: string };
 export type Commands = {
   state: undefined;

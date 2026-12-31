@@ -3,7 +3,7 @@ import { z } from "zod";
 import { shareSchema } from "./shares.ts";
 export { shareSchema };
 import type { HuntRole } from "./hunt.ts";
-import { EFFORTS, PROVIDERS } from "../model-kit/core/models.ts";
+import { EFFORTS } from "../model-kit/core/models.ts";
 
 export const ROLES = ["translator", "lead", "oracle", "referee"] as const;
 export type Role = (typeof ROLES)[number];
@@ -11,7 +11,13 @@ export type Role = (typeof ROLES)[number];
 export type AnyRole = Role | HuntRole | "writer";
 
 export const pickSchema = z.object({
-  provider: z.enum(PROVIDERS).default("claudeAgent"),
+  // A built-in provider, or a T3 provider instance id such as TokenShare's squad entry.
+  provider: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[\w.:-]+$/, "That provider id doesn't look right")
+    .default("claudeAgent"),
   model: z.string().regex(/^[\w./-]{1,120}$/, "That model name doesn't look right"),
   effort: z.enum(EFFORTS),
   why: z.string().max(200).optional(),
@@ -117,6 +123,8 @@ export const diveSchema = z.object({
   auto: z.boolean().default(false),
   /** The ProjectOS box this dive reports to, when its agents report with `hos`. */
   projectosBox: z.string().max(200).nullable().default(null),
+  /** The TokenShare entry this dive borrows quota from (a T3 provider instance id), or null. */
+  borrow: z.string().max(120).nullable().default(null),
   source: z.string().default(""),
   /** The scouts' guesses when it launched, kept to compare with what happened. */
   guesses: z.array(z.object({ wall: z.number(), p50: z.number(), p90: z.number() })).default([]),
@@ -141,6 +149,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
     ...input,
     ...origin,
     projectosBox: null,
+    borrow: null,
     credit: null,
     id,
     createdAt,

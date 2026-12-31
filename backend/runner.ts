@@ -9,7 +9,7 @@ import { samePick, type Choose, type Pick } from "./models.ts";
 import { readAnswer, type MakePrompt } from "./prompts.ts";
 import type { Owner, Shifts } from "./shifts.ts";
 import type { Started } from "./t3.ts";
-import { launchSchema, newDive, reportSchema, type Action, type Dive, type DiveOrigin, type Launch, type Role } from "./types.ts";
+import { launchSchema, newDive, reportSchema, type Action, type AnyRole, type Dive, type DiveOrigin, type Launch, type Role } from "./types.ts";
 
 /** What a dive or hunt has used: budget tokens, and the same in dollars when prices are known. */
 export type Count = (id: string) => Promise<{ spent: number; cost?: Dive["cost"] }>;
@@ -30,6 +30,8 @@ export interface RunnerParts {
   onChange: () => void;
   /** Called once when a dive ends, so a ProjectOS box can be marked done. */
   projectosEnd?: (dive: Dive) => void;
+  /** The pick for a role when the dive borrows quota from a TokenShare entry; null when the entry is gone. */
+  borrowPick?: (id: string, role: AnyRole) => Pick | null;
 }
 
 const RECOUNT_MS = 10 * 60_000;
@@ -74,7 +76,9 @@ export function createRunner(parts: RunnerParts) {
   }
 
   /** The Lead only moves up after the lifeline. Swapping it for every slip would throw away what it knows. */
-  const pickFor = (dive: Dive, role: Role) => parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0, shares: dive.shares, spent: dive.cost?.usd, leadPick: dive.leadPick });
+  const pickFor = (dive: Dive, role: Role) =>
+    (dive.borrow && parts.borrowPick?.(dive.borrow, role)) ||
+    parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0, shares: dive.shares, spent: dive.cost?.usd, leadPick: dive.leadPick });
 
   async function sendShift(id: string, role: Role): Promise<Started> {
     let dive = library.get(id)!;
@@ -201,10 +205,10 @@ export function createRunner(parts: RunnerParts) {
   }
 
   return {
-    launch(input: Launch, origin?: DiveOrigin, projectosBox?: string | null): string {
+    launch(input: Launch, origin?: DiveOrigin, projectosBox?: string | null, borrow?: string | null): string {
       const checked = launchSchema.parse(input);
       const id = `${parts.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      library.save({ ...newDive(id, checked, parts.now(), origin), projectosBox: projectosBox ?? null });
+      library.save({ ...newDive(id, checked, parts.now(), origin), projectosBox: projectosBox ?? null, borrow: borrow ?? null });
       parts.onChange();
       drive(id);
       return id;
