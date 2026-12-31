@@ -4,6 +4,7 @@ import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
 import type { Limit, Share } from "../../model-kit/core/wallet.ts";
 import type { DiveEta } from "../../backend/lynxpace.ts";
 import type { Mode, ModelInfo, Outlook, Picks } from "../../backend/models.ts";
+import type { FlexrouterInfo } from "../../backend/flexrouter.ts";
 import type { BorrowEntry } from "../../backend/tokenshare.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
@@ -28,6 +29,8 @@ export interface AppState {
   power: { mode: string; battery: number; why: string } | null;
   /** TokenShare entries in T3 Code this computer can borrow quota from ("Squad's Claude Code"). Empty when none. */
   borrow: { entries: BorrowEntry[] };
+  /** flexrouter as the worker provider: available only when T3 Code has its ACP agent and the service answers with buckets. */
+  flexrouter: FlexrouterInfo;
   /** LynxPace's live ETA feed, read-only. */
   lynx: {
     /** True when LynxPace answered the last check. */
@@ -40,9 +43,9 @@ export interface AppState {
     allDoneByIso: string | null;
   };
 }
-/** A start with side options: `projectos` makes a box with `hos add` first; `coma` asks coma to keep the laptop awake; `borrow` is a TokenShare entry id to run the roles on. */
-export type StartHuntInput = StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string };
-export type LaunchInput = Launch & { projectos?: boolean; coma?: boolean; borrow?: string };
+/** A start with side options: `projectos` makes a box with `hos add` first; `coma` asks coma to keep the laptop awake; `borrow` is a TokenShare entry id to run the roles on; `workers` is the flexrouter bucket for the non-judge roles. */
+export type StartHuntInput = StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string; workers?: string };
+export type LaunchInput = Launch & { projectos?: boolean; coma?: boolean; borrow?: string; workers?: string };
 type One = { id: string };
 export type Commands = {
   state: undefined;

@@ -324,3 +324,21 @@ test("a dive that borrows from TokenShare sends every shift to that entry", asyn
   expect(s.world.begun.length).toBeGreaterThan(0);
   for (const begun of s.world.begun) expect(begun.pick.provider).toBe(entry);
 });
+
+test("a dive with workers on flexrouter sends only the non-judge roles to that bucket", async () => {
+  const s = setup(
+    { lead: [{ pieces: ["Dive.one", "Dive.two"] }, { state: "done", pieces: ["Dive.one", "Dive.two"] }] },
+    fakeLean([gap(1), (p) => ({ ...gap(2)(p), main: { ok: true } })]),
+  );
+  const app = s.open();
+  const id = app.runner.launch(input, undefined, undefined, null, "fast");
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ end: "solved", workers: "fast" });
+  const judges = new Set(["lead", "oracle", "referee", "rechecker"]);
+  const workers = s.world.begun.filter((b) => !judges.has(b.role));
+  const keep = s.world.begun.filter((b) => judges.has(b.role));
+  expect(workers.length).toBeGreaterThan(0);
+  expect(keep.length).toBeGreaterThan(0);
+  for (const begun of workers) expect(begun.pick).toMatchObject({ provider: "flexrouter", model: "fast" });
+  for (const begun of keep) expect(begun.pick.provider).not.toBe("flexrouter");
+});

@@ -18,6 +18,7 @@ import {
   type Mode,
   type Pick,
 } from "../../backend/models.ts";
+import type { FlexrouterInfo } from "../../backend/flexrouter.ts";
 import type { BorrowEntry } from "../../backend/tokenshare.ts";
 import { ROLES, type AnyRole, type Dive, type Launch } from "../../backend/types.ts";
 import type { AppState } from "../lib/api";
@@ -31,7 +32,7 @@ import { Options, Sheet } from "./ui";
 type Kind = "solve" | "papers" | "own";
 /** Who a search sends, by what it's doing. */
 const HUNT_JOBS: Record<"solve" | "sweep" | "deep", AnyRole[]> = { solve: ["scout", "guesser"], sweep: ["field", "reader", "rechecker"], deep: ["field", "reader", "rechecker"] };
-export type Start = { hunt: StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string } } | { own: Launch & { projectos?: boolean; coma?: boolean; borrow?: string } };
+export type Start = { hunt: StartHunt & { projectos?: boolean; coma?: boolean; borrow?: string; workers?: string } } | { own: Launch & { projectos?: boolean; coma?: boolean; borrow?: string; workers?: string } };
 
 const ABOUT: Record<Kind, string> = {
   solve: "Agents look for unsolved problems that are worth your tokens, and check what people already tried.",
@@ -39,7 +40,7 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, borrow = [] }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[] }) {
+export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, borrow = [], flexrouter = null }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[]; flexrouter?: FlexrouterInfo | null }) {
   const [kind, setKind] = useState<Kind>("solve");
   // Shown only when `hos` is installed, set up, and the ProjectOS server answers.
   const [report, setReport] = useState(false);
@@ -47,6 +48,9 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, b
   const [keepAwake, setKeepAwake] = useState(false);
   // Only the TokenShare entries T3 Code really has ("Squad's Claude Code"); "" means use my own plans.
   const [borrowId, setBorrowId] = useState("");
+  // Only the buckets flexrouter advertises and T3 Code runs through `flexrouter acp`; "" means the usual picks.
+  const [workerBucket, setWorkerBucket] = useState("");
+  const buckets = flexrouter?.available ? flexrouter.buckets : [];
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [how, setHow] = useState<"sweep" | "deep">("sweep");
@@ -72,9 +76,10 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, b
         const toProjectos = report && projectos ? { projectos: true } : {};
         const withComa = keepAwake && coma ? { coma: true } : {};
         const borrowing = borrowId && borrow.some((entry) => entry.id === borrowId) ? { borrow: borrowId } : {};
+        const workers = workerBucket && buckets.includes(workerBucket) ? { workers: workerBucket } : {};
         const start: Start = own
-          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing } };
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing, ...workers } }
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa, ...borrowing, ...workers } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -176,6 +181,26 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, b
           )}
         </>
       )}
+      {buckets.length > 0 && (
+        <>
+          <label className="label" htmlFor="worker-bucket">
+            Workers on flexrouter
+          </label>
+          <select id="worker-bucket" className="field" value={workerBucket} onChange={(event) => setWorkerBucket(event.target.value)}>
+            <option value="">Off: usual model picks</option>
+            {buckets.map((bucket) => (
+              <option key={bucket} value={bucket}>
+                {bucket}
+              </option>
+            ))}
+          </select>
+          {workerBucket && (
+            <p className="muted mt-2 text-[13px]">
+              The low-priority jobs — translator, writer, scouts, readers, guessers, fields — run on the flexrouter bucket “{workerBucket}” through T3 Code and its free-tier quota. The Lead, Oracle, Referee and Rechecker stay on your strongest plans. Flexrouter picks the model inside the bucket and fails over when one is busy.
+            </p>
+          )}
+        </>
+      )}
       {projectos && (
         <label className="check">
           <input type="checkbox" checked={report} onChange={(event) => setReport(event.target.checked)} />
@@ -215,11 +240,11 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos, coma, b
   );
 }
 
-export function HuntSheet({ problem, money, onStart, onClose, projectos, coma, borrow }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[] }) {
+export function HuntSheet({ problem, money, onStart, onClose, projectos, coma, borrow, flexrouter }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean; coma?: boolean; borrow?: BorrowEntry[]; flexrouter?: FlexrouterInfo | null }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
-      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} coma={coma} borrow={borrow} />
+      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} coma={coma} borrow={borrow} flexrouter={flexrouter} />
     </Sheet>
   );
 }

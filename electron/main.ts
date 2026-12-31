@@ -8,6 +8,7 @@ import { createComa } from "../backend/coma.ts";
 import { command } from "../backend/command.ts";
 import { createCredit } from "../backend/credit.ts";
 import { demo } from "../backend/demo.ts";
+import { FLEXROUTER_PROVIDER, NO_FLEXROUTER, readFlexrouter } from "../backend/flexrouter.ts";
 import { startSchema } from "../backend/hunt.ts";
 import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
@@ -68,6 +69,18 @@ async function start(): Promise<void> {
   const lynx = createLynxpace();
   let lynxInfo: AppState["lynx"] = { running: false, canStart: false, etas: {}, allDoneByIso: null };
   let lynxShown = "";
+  // flexrouter as the worker provider: only offered when T3 Code has its ACP agent and the service answers.
+  let flexInfo: AppState["flexrouter"] = NO_FLEXROUTER;
+  let flexShown = "";
+  const refreshFlexrouter = async () => {
+    if (fake) return;
+    const next = await readFlexrouter();
+    const text = JSON.stringify(next);
+    if (text === flexShown) return;
+    flexShown = text;
+    flexInfo = next;
+    onChange();
+  };
   // The demo shows made-up meters and leaves your files alone.
   const pretend: Meters = {
     claude: { windows: [{ id: "five_hour", kind: "session", usedPercent: 20 }] },
@@ -91,7 +104,7 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, power: comaStatus, borrow: { entries: fake ? [] : readBorrowEntries() }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, power: comaStatus, borrow: { entries: fake ? [] : readBorrowEntries() }, flexrouter: flexInfo, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
   // `coma check` is cheap and local. Only send a new state to the window when something changed.
   const refreshComa = async () => {
@@ -179,7 +192,8 @@ async function start(): Promise<void> {
     lean: world.lean,
     checkCommand: world.checkCommand,
     sleep: world.sleep,
-    broke: (dive, hired, role) => cantPay(dive.shares!, dive.cost?.usd ?? {}, hired, role),
+    // Workers on flexrouter spend free-tier quota, not a share of your plans.
+    broke: (dive, hired, role) => (hired.provider === FLEXROUTER_PROVIDER ? null : cantPay(dive.shares!, dive.cost?.usd ?? {}, hired, role)),
     // The dive is over: `hos done` turns the box green when a proof won, otherwise the box says how it ended.
     projectosEnd: (dive) => {
       const box = dive.projectosBox;
@@ -193,7 +207,7 @@ async function start(): Promise<void> {
       void projectos.update(box, next ? [`Ended: ${word}`, next] : [`Ended: ${word}`]).catch(() => {});
     },
   });
-  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts, hosCommand), launch: runner.launch, broke: (hunt, hired, role) => cantPay(hunt.shares!, hunt.cost?.usd ?? {}, hired, role) });
+  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts, hosCommand), launch: runner.launch, broke: (hunt, hired, role) => (hired.provider === FLEXROUTER_PROVIDER ? null : cantPay(hunt.shares!, hunt.cost?.usd ?? {}, hired, role)) });
   const credit = createCredit({ ...shared, prompt, gh: world.gh, name: () => settings.name });
 
   const known = (url: string) =>
@@ -204,15 +218,18 @@ async function start(): Promise<void> {
   const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<string | void> } = {
     state: () => {},
     startHunt: async (args) => {
-      const { projectos: report, coma: awake, borrow: borrowId, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, borrow: borrowId, workers: workerBucket, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = startSchema.parse(rest);
       // Borrowing only from an entry T3 Code really has, chosen from what the window was shown.
       const borrowed = typeof borrowId === "string" && borrowId ? readBorrowEntries().find((entry) => entry.id === borrowId) : null;
       if (borrowId && !borrowed) throw new Error("That TokenShare quota is no longer offered. Pick another entry or Off.");
+      // Workers only on a bucket flexrouter advertised and the window was shown.
+      const workers = typeof workerBucket === "string" && workerBucket ? workerBucket : null;
+      if (workers && !(flexInfo.available && flexInfo.buckets.includes(workers))) throw new Error("That flexrouter bucket isn't offered right now. Pick another or Off.");
       // One click on "Report progress to ProjectOS" makes the box first, so every prompt can name it.
       const box = report ? await projectos.addBox(input.ask.trim() || (input.kind === "solve" ? "Problem search" : "Paper search")) : null;
       if (awake && !fake) coma.wake();
-      return hunter.start({ ...input, projectosBox: box, borrow: borrowed?.id ?? null });
+      return hunter.start({ ...input, projectosBox: box, borrow: borrowed?.id ?? null, workers });
     },
     moreHunt: (args) => hunter.more(one.parse(args).id),
     stopHunt: (args) => hunter.stop(one.parse(args).id),
@@ -241,16 +258,18 @@ async function start(): Promise<void> {
           }),
         );
       }
-      return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i], hunt?.borrow ?? null))[0];
+      return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i], hunt?.borrow ?? null, hunt?.workers ?? null))[0];
     },
     launch: async (args) => {
-      const { projectos: report, coma: awake, borrow: borrowId, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, borrow: borrowId, workers: workerBucket, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = launchSchema.parse(rest);
       const borrowed = typeof borrowId === "string" && borrowId ? readBorrowEntries().find((entry) => entry.id === borrowId) : null;
       if (borrowId && !borrowed) throw new Error("That TokenShare quota is no longer offered. Pick another entry or Off.");
+      const workers = typeof workerBucket === "string" && workerBucket ? workerBucket : null;
+      if (workers && !(flexInfo.available && flexInfo.buckets.includes(workers))) throw new Error("That flexrouter bucket isn't offered right now. Pick another or Off.");
       const box = report ? await projectos.addBox(input.name) : null;
       if (awake && !fake) coma.wake();
-      return runner.launch(input, undefined, box, borrowed?.id ?? null);
+      return runner.launch(input, undefined, box, borrowed?.id ?? null, workers);
     },
     stop: (args) => runner.stop(one.parse(args).id),
     fund: (args) => {
@@ -327,6 +346,9 @@ async function start(): Promise<void> {
   if (!fake) setInterval(() => void refreshLynx(), 1_500);
   void refreshComa();
   if (!fake) setInterval(() => void refreshComa(), 20_000);
+  // flexrouter's buckets and T3 Code's provider entry can come and go; re-check slowly.
+  void refreshFlexrouter();
+  if (!fake) setInterval(() => void refreshFlexrouter(), 20_000);
   // Reading the logs takes a while, so nothing waits for it. The demo leaves your files alone.
   if (!fake) (void kit.refresh(onChange), setInterval(() => void kit.refresh(onChange), 30 * 60_000));
   // Agents are told which repo to check with, so find it before they carry on.

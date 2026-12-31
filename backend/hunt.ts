@@ -96,6 +96,8 @@ export const huntSchema = z.object({
   projectosBox: z.string().max(200).nullable().default(null),
   /** The TokenShare entry this search borrows quota from (a T3 provider instance id), or null. */
   borrow: z.string().max(120).nullable().default(null),
+  /** The flexrouter bucket the workers (every role but the judges) run on, or null for the usual picks. */
+  workers: z.string().max(60).nullable().default(null),
   /** Set when the search spends shares of plans. Then `budget` is only a guess in tokens. */
   shares: z.array(shareSchema).nullable().default(null),
   cost: z.object({ usd: z.record(z.string(), z.number()), unpriced: z.array(z.string()) }).nullable().default(null),
@@ -119,6 +121,8 @@ export const startSchema = z.object({
   projectosBox: z.string().max(200).nullable().optional(),
   /** The TokenShare entry this search borrows quota from; checked against T3's entries by the app. */
   borrow: z.string().max(120).nullable().optional(),
+  /** The flexrouter bucket for the search's workers; checked against flexrouter's advertised buckets by the app. */
+  workers: z.string().max(60).nullable().optional(),
 });
 export type StartHunt = z.input<typeof startSchema>;
 
@@ -171,6 +175,7 @@ export function newHunt(id: string, input: z.output<typeof startSchema>, created
     name: safeName(input.ask || (input.kind === "solve" ? "Anything good" : "Recent papers")),
     projectosBox: input.projectosBox ?? null,
     borrow: input.borrow ?? null,
+    workers: input.workers ?? null,
     createdAt,
     spent: 0,
     cost: null,

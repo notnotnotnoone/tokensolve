@@ -84,7 +84,9 @@ export function resolveEffort(model: string, wanted: Effort, provider?: string):
 export function optionFor(pick: Pick): { id: string; value: string } | null {
   const info = findModel(pick.model, pick.provider);
   const effort = resolveEffort(pick.model, pick.effort, pick.provider);
-  if (!info) return { id: "effort", value: effort };
+  // Only the built-in providers take an effort-style option. A provider instance such as
+  // flexrouter (ACP buckets) or a TokenShare entry has its own slugs and no such option.
+  if (!info) return (PROVIDERS as readonly string[]).includes(pick.provider) ? { id: "effort", value: effort } : null;
   if (!Object.keys(info.efforts).length) return null;
   return { id: info.option, value: info.efforts[effort] ?? effort };
 }

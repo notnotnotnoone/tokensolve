@@ -125,6 +125,8 @@ export const diveSchema = z.object({
   projectosBox: z.string().max(200).nullable().default(null),
   /** The TokenShare entry this dive borrows quota from (a T3 provider instance id), or null. */
   borrow: z.string().max(120).nullable().default(null),
+  /** The flexrouter bucket the workers (every role but the judges) run on, or null for the usual picks. */
+  workers: z.string().max(60).nullable().default(null),
   source: z.string().default(""),
   /** The scouts' guesses when it launched, kept to compare with what happened. */
   guesses: z.array(z.object({ wall: z.number(), p50: z.number(), p90: z.number() })).default([]),
@@ -150,6 +152,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
     ...origin,
     projectosBox: null,
     borrow: null,
+    workers: null,
     credit: null,
     id,
     createdAt,

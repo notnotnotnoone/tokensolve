@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import { z } from "zod";
 import { next, type Event } from "./engine.ts";
+import { isWorkerRole, workerPick } from "./flexrouter.ts";
 import type { Lean } from "./lean.ts";
 import type { Library } from "./library.ts";
 import { samePick, type Choose, type Pick } from "./models.ts";
@@ -76,9 +77,14 @@ export function createRunner(parts: RunnerParts) {
   }
 
   /** The Lead only moves up after the lifeline. Swapping it for every slip would throw away what it knows. */
-  const pickFor = (dive: Dive, role: Role) =>
-    (dive.borrow && parts.borrowPick?.(dive.borrow, role)) ||
-    parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0, shares: dive.shares, spent: dive.cost?.usd, leadPick: dive.leadPick });
+  const pickFor = (dive: Dive, role: Role) => {
+    // Workers run on the flexrouter bucket this dive picked; the judges stay on the strongest plans.
+    if (dive.workers && isWorkerRole(role)) return workerPick(dive.workers, role);
+    return (
+      (dive.borrow && parts.borrowPick?.(dive.borrow, role)) ||
+      parts.choose(role, { budget: dive.budget, harder: role === "lead" ? dive.lifelineUsed : dive.retries + dive.refusals > 0, shares: dive.shares, spent: dive.cost?.usd, leadPick: dive.leadPick })
+    );
+  };
 
   async function sendShift(id: string, role: Role): Promise<Started> {
     let dive = library.get(id)!;
@@ -205,10 +211,10 @@ export function createRunner(parts: RunnerParts) {
   }
 
   return {
-    launch(input: Launch, origin?: DiveOrigin, projectosBox?: string | null, borrow?: string | null): string {
+    launch(input: Launch, origin?: DiveOrigin, projectosBox?: string | null, borrow?: string | null, workers?: string | null): string {
       const checked = launchSchema.parse(input);
       const id = `${parts.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      library.save({ ...newDive(id, checked, parts.now(), origin), projectosBox: projectosBox ?? null, borrow: borrow ?? null });
+      library.save({ ...newDive(id, checked, parts.now(), origin), projectosBox: projectosBox ?? null, borrow: borrow ?? null, workers: workers ?? null });
       parts.onChange();
       drive(id);
       return id;
