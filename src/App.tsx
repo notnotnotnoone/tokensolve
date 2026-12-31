@@ -58,6 +58,8 @@ export default function App() {
     }
   });
   const [lynxBusy, setLynxBusy] = useState(false);
+  // After a yes, don't ask again this session even if the feed is slow to come up.
+  const [lynxStarted, setLynxStarted] = useState(false);
 
   useEffect(() => {
     window.tokensolve.onState(setState);
@@ -96,7 +98,7 @@ export default function App() {
   const waiting = here.filter(needsYou).sort((a, b) => Number(b === shown) - Number(a === shown));
   const needs: Need[] = [...waiting.map((dive) => ({ dive })), ...(hunt ? needOf(hunt) : [])];
   // Shown only when a `lynxpace` command is on PATH, its feed is not answering, and another sheet isn't open.
-  const askLynx = !lynxDismissed && state.lynx.canStart && !state.lynx.running && !sheet;
+  const askLynx = !lynxDismissed && !lynxStarted && state.lynx.canStart && !state.lynx.running && !sheet;
   function dismissLynx() {
     setLynxDismissed(true);
     try {
@@ -232,6 +234,7 @@ export default function App() {
                 disabled={lynxBusy}
                 onClick={() => {
                   setLynxBusy(true);
+                  setLynxStarted(true);
                   void call("startLynxpace", undefined).then(() => setLynxBusy(false));
                 }}
               >
