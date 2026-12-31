@@ -49,6 +49,15 @@ export default function App() {
   const [sheet, setSheet] = useState<"hunt" | "wins" | "settings" | "credit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opened] = useState(() => ({ at: Date.now(), last: lastSeen() }));
+  // LynxPace is asked about once: a no is remembered.
+  const [lynxDismissed, setLynxDismissed] = useState(() => {
+    try {
+      return localStorage.getItem("tokensolve.lynxpace-no") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [lynxBusy, setLynxBusy] = useState(false);
 
   useEffect(() => {
     window.tokensolve.onState(setState);
@@ -86,6 +95,16 @@ export default function App() {
   const history = dives.filter((d) => d.end).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
   const waiting = here.filter(needsYou).sort((a, b) => Number(b === shown) - Number(a === shown));
   const needs: Need[] = [...waiting.map((dive) => ({ dive })), ...(hunt ? needOf(hunt) : [])];
+  // Shown only when a `lynxpace` command is on PATH, its feed is not answering, and another sheet isn't open.
+  const askLynx = !lynxDismissed && state.lynx.canStart && !state.lynx.running && !sheet;
+  function dismissLynx() {
+    setLynxDismissed(true);
+    try {
+      localStorage.setItem("tokensolve.lynxpace-no", "1");
+    } catch {
+      /* It just asks again next time. */
+    }
+  }
 
   function go(id: string) {
     setTab(id);
@@ -184,7 +203,7 @@ export default function App() {
         <main className="scroll">
           <div className="board hunt-board">
             {left}
-            <LiveTile limits={state.limits} running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} />
+            <LiveTile limits={state.limits} running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} etas={state.lynx.etas} allDoneByIso={state.lynx.allDoneByIso} />
             <NeedsTile
               needs={needs}
               onFund={(need, tokens) => void ("dive" in need ? call("fund", { id: need.dive.id, tokens }) : call("fundHunt", { id: need.hunt.id, tokens }))}
@@ -197,6 +216,30 @@ export default function App() {
           </div>
         </main>
 
+        {askLynx && (
+          <Sheet title="LynxPace" small onClose={dismissLynx}>
+            <h2>Start LynxPace?</h2>
+            <p>LynxPace is on this computer. It watches the coding agents running here and estimates how long each one has left. Start it to see a time-left line on your running dives.</p>
+            <p className="muted mt-2 text-[13px]">Everything stays on this computer. "Not now" is remembered, so TokenSolve won't ask again.</p>
+            <div className="actions">
+              <button type="button" className="btn" onClick={dismissLynx}>
+                Not now
+              </button>
+              <button
+                type="button"
+                className="btn solid"
+                data-first
+                disabled={lynxBusy}
+                onClick={() => {
+                  setLynxBusy(true);
+                  void call("startLynxpace", undefined).then(() => setLynxBusy(false));
+                }}
+              >
+                {lynxBusy ? "Starting" : "Start LynxPace"}
+              </button>
+            </div>
+          </Sheet>
+        )}
         {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} projectos={state.projectos.available} />}
         {sheet === "settings" && <SettingsSheet settings={state.settings} onSave={async (next) => (await call("saveSettings", next)).ok} onClose={close} />}
         {sheet === "wins" && (

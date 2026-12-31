@@ -11,6 +11,7 @@ import { startSchema } from "../backend/hunt.ts";
 import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
+import { createLynxpace, diveEtas, findLynxpace, launchLynxpace } from "../backend/lynxpace.ts";
 import { countDive } from "../backend/meter.ts";
 import { choose, outlook, type Choose, type Market, type Situation } from "../backend/models.ts";
 import type { AnyRole } from "../backend/types.ts";
@@ -57,6 +58,10 @@ async function start(): Promise<void> {
   // ProjectOS is reached only through its `hos` command. The demo never touches it.
   const projectos = createProjectos();
   let projectosReady = false;
+  // LynxPace is a read-only feed: its ETA for each running dive, and whether it can be started from here.
+  const lynx = createLynxpace();
+  let lynxInfo: AppState["lynx"] = { running: false, canStart: false, etas: {}, allDoneByIso: null };
+  let lynxShown = "";
   // The demo shows made-up meters and leaves your files alone.
   const pretend: Meters = {
     claude: { windows: [{ id: "five_hour", kind: "session", usedPercent: 20 }] },
@@ -80,8 +85,25 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
+  // Polls LynxPace's local feed. Only sends a new state to the window when the numbers change.
+  const refreshLynx = async () => {
+    if (fake) return;
+    const snap = await lynx.state();
+    const running = library.dives().filter((d) => !d.end).map((d) => d.id);
+    const next: AppState["lynx"] = {
+      running: Boolean(snap),
+      canStart: Boolean(findLynxpace()),
+      etas: snap ? diveEtas(snap, running) : {},
+      allDoneByIso: snap?.allDoneByIso ?? null,
+    };
+    const text = JSON.stringify(next);
+    if (text === lynxShown) return;
+    lynxShown = text;
+    lynxInfo = next;
+    onChange();
+  };
   const refreshProjectos = () => {
     if (fake) return;
     void projectos.available().then((ok) => {
@@ -235,6 +257,14 @@ async function start(): Promise<void> {
       if (!/^https?:\/\//.test(url) || !known(url)) throw new Error("That link isn't one of yours.");
       void shell.openExternal(url);
     },
+    startLynxpace: () => {
+      if (fake) throw new Error("LynxPace isn't part of the demo.");
+      const program = findLynxpace();
+      if (!program) throw new Error("LynxPace isn't on PATH. Install its `lynxpace` command first.");
+      launchLynxpace(program);
+      // Its feed comes up a moment after the process starts.
+      for (const ms of [1_500, 4_000, 8_000]) setTimeout(() => void refreshLynx(), ms);
+    },
   };
   ipcMain.handle("tokensolve:invoke", async (event, name: string, args: unknown): Promise<Reply> => {
     if (event.sender !== win?.webContents || !Object.hasOwn(commands, name)) return { ok: false, error: "The app didn't understand that." };
@@ -269,6 +299,9 @@ async function start(): Promise<void> {
   // ProjectOS may be started after TokenSolve; re-check now and then so the option appears when it is.
   refreshProjectos();
   if (!fake) setInterval(refreshProjectos, 20_000);
+  // LynxPace's ETAs change fast; poll them while the window exists.
+  void refreshLynx();
+  if (!fake) setInterval(() => void refreshLynx(), 1_500);
   // Reading the logs takes a while, so nothing waits for it. The demo leaves your files alone.
   if (!fake) (void kit.refresh(onChange), setInterval(() => void kit.refresh(onChange), 30 * 60_000));
   // Agents are told which repo to check with, so find it before they carry on.

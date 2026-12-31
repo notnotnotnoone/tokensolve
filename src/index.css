@@ -1972,3 +1972,22 @@
     }
   }
 }
+
+/* LynxPace ETA line in the running tile. */
+.eta-line {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.eta-line span {
+  margin-right: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.eta-all {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.65;
+}

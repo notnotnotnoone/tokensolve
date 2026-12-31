@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, ExternalLink, LifeBuoy, X } from "lucide-react";
 import type { Hunt } from "../../backend/hunt.ts";
+import type { DiveEta } from "../../backend/lynxpace.ts";
 import { EFFORT_NAMES, modelName } from "../../backend/models.ts";
 import type { Dive } from "../../backend/types.ts";
 import { compactTokens, elapsed, friendColor, YOUR_COLOR } from "../lib/model";
@@ -58,6 +59,24 @@ function Ideas({ dive }: { dive: Dive }) {
   );
 }
 
+/** LynxPace's seconds in words: "45s", "14 min", "1h 05m". */
+export function etaText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "any moment";
+  const s = Math.round(seconds);
+  if (s < 90) return `${Math.max(5, Math.round(s / 5) * 5)}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** "It's about 14 min left, give or take: 11 to 19." */
+function etaWords(eta: DiveEta): string {
+  const mid = etaText(eta.etaSeconds);
+  const low = etaText(Math.min(eta.etaLow, eta.etaSeconds));
+  const high = etaText(Math.max(eta.etaHigh, eta.etaSeconds));
+  return low === high ? `~${mid} left` : `~${mid} left (${low}–${high})`;
+}
+
 /** How much of its budget a dive has used, 0 to 100. Shares go by dollars. */
 function usedOf(dive: Dive, limits: Limit[]): number {
   const paid = dive.shares?.reduce((n, s) => n + s.percent * (limits.find((l) => l.tool === s.tool && l.window === s.window)?.perPercent ?? 0), 0);
@@ -72,9 +91,12 @@ interface LiveProps {
   onFocus: (id: string) => void;
   onStop: (id: string) => void;
   onPick: (id: string) => void;
+  /** LynxPace's ETA per dive id; empty when LynxPace is not running. */
+  etas?: Record<string, DiveEta>;
+  allDoneByIso?: string | null;
 }
 
-export function LiveTile({ limits, running, focus, onFocus, onStop, onPick }: LiveProps) {
+export function LiveTile({ limits, running, focus, onFocus, onStop, onPick, etas = {}, allDoneByIso = null }: LiveProps) {
   const dive = running.find((d) => d.id === focus) ?? running[0];
   if (!dive) {
     return (
@@ -92,12 +114,22 @@ export function LiveTile({ limits, running, focus, onFocus, onStop, onPick }: Li
   const used = usedOf(dive, limits);
   const done = dive.pieces.filter((p) => p.accepted).length;
   const count = dive.pieces.length ? null : dive.reports.at(-1)?.count;
+  const eta = etas[dive.id];
+  const doneAt = allDoneByIso ? new Date(allDoneByIso) : null;
+  const doneBy = doneAt && !Number.isNaN(doneAt.getTime()) ? doneAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
   return (
     <section key={dive.id} className="tile live on" style={friendColor(dive.name)}>
       <div className="head">
         <h2 title={dive.name}>{running.length > 1 ? "Running now" : dive.name}</h2>
         <Ticker since={dive.createdAt} />
       </div>
+      {eta && (
+        <p className="eta-line" title={eta.task || "From LynxPace, reading the agent transcript on this computer"}>
+          <span>LynxPace</span> {etaWords(eta)}
+          {eta.status === "waiting" ? " · waiting for you" : ""}
+        </p>
+      )}
+      {doneBy && Object.keys(etas).length > 0 && <p className="eta-all">All running dives done by about {doneBy}</p>}
       {running.length === 2 && (
         <div className="who" role="group" aria-label="Which problem to show">
           {running.map((d) => (

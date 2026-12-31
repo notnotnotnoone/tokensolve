@@ -2,6 +2,7 @@
 import type { Hunt, StartHunt } from "../../backend/hunt.ts";
 import type { PlanSettings, PlanView } from "../../model-kit/core/plans.ts";
 import type { Limit, Share } from "../../model-kit/core/wallet.ts";
+import type { DiveEta } from "../../backend/lynxpace.ts";
 import type { Mode, ModelInfo, Outlook, Picks } from "../../backend/models.ts";
 import type { Dive, Launch } from "../../backend/types.ts";
 
@@ -20,6 +21,17 @@ export interface AppState {
   demo: boolean;
   /** Whether `hos` is installed, set up, and the ProjectOS server answers. */
   projectos: { available: boolean };
+  /** LynxPace's live ETA feed, read-only. */
+  lynx: {
+    /** True when LynxPace answered the last check. */
+    running: boolean;
+    /** True when a `lynxpace` command is on PATH and can be started from here. */
+    canStart: boolean;
+    /** ETA for each running dive, by dive id. Empty when LynxPace is not running. */
+    etas: Record<string, DiveEta>;
+    /** When every session LynxPace sees will be done, if it says. */
+    allDoneByIso: string | null;
+  };
 }
 /** A start the user asked to report to ProjectOS: the app makes the box with `hos add` first. */
 export type StartHuntInput = StartHunt & { projectos?: boolean };
@@ -48,6 +60,8 @@ export type Commands = {
   saveSettings: AppState["settings"];
   savePlans: PlanSettings;
   open: { url: string };
+  /** Starts LynxPace (headless) after the owner said yes, so its ETA feed can be read. */
+  startLynxpace: undefined;
 };
 export type Reply = { ok: true; state: AppState; id?: string } | { ok: false; error: string };
 export interface TokenSolve {
