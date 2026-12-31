@@ -18,11 +18,16 @@ export interface AppState {
   /** Why nothing can be launched, if something's missing. */
   problem: string | null;
   demo: boolean;
+  /** Whether `hos` is installed, set up, and the ProjectOS server answers. */
+  projectos: { available: boolean };
 }
+/** A start the user asked to report to ProjectOS: the app makes the box with `hos add` first. */
+export type StartHuntInput = StartHunt & { projectos?: boolean };
+export type LaunchInput = Launch & { projectos?: boolean };
 type One = { id: string };
 export type Commands = {
   state: undefined;
-  startHunt: StartHunt;
+  startHunt: StartHuntInput;
   moreHunt: One;
   stopHunt: One;
   fundHunt: One & { tokens: number };
@@ -30,7 +35,7 @@ export type Commands = {
   closeHunt: One;
   /** Turns cards or suspects into dives, each with the same budget. */
   launchCards: One & { items: string[]; tokens: number; shares?: Share[] };
-  launch: Launch;
+  launch: LaunchInput;
   stop: One;
   fund: One & { tokens: number };
   addShare: One & { percent: number };

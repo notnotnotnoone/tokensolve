@@ -112,7 +112,7 @@ export default function App() {
   let left = (
     <section className="tile proposals first-run">
       <h2>What should it look for?</h2>
-      <HuntForm problem={state.problem} money={money} onStart={start} />
+      <HuntForm problem={state.problem} money={money} onStart={start} projectos={state.projectos.available} />
     </section>
   );
   if (shown) {
@@ -197,7 +197,7 @@ export default function App() {
           </div>
         </main>
 
-        {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} />}
+        {sheet === "hunt" && <HuntSheet problem={state.problem} money={money} onStart={start} onClose={close} projectos={state.projectos.available} />}
         {sheet === "settings" && <SettingsSheet settings={state.settings} onSave={async (next) => (await call("saveSettings", next)).ok} onClose={close} />}
         {sheet === "wins" && (
           <WinsSheet

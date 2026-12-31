@@ -115,6 +115,8 @@ export const diveSchema = z.object({
   from: z.string().nullable().default(null),
   /** Launched by a sweep, not by you. */
   auto: z.boolean().default(false),
+  /** The ProjectOS box this dive reports to, when its agents report with `hos`. */
+  projectosBox: z.string().max(200).nullable().default(null),
   source: z.string().default(""),
   /** The scouts' guesses when it launched, kept to compare with what happened. */
   guesses: z.array(z.object({ wall: z.number(), p50: z.number(), p90: z.number() })).default([]),
@@ -138,6 +140,7 @@ export function newDive(id: string, input: Launch, createdAt: number, origin = Y
   return {
     ...input,
     ...origin,
+    projectosBox: null,
     credit: null,
     id,
     createdAt,

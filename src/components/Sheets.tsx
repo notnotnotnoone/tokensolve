@@ -30,7 +30,7 @@ import { Options, Sheet } from "./ui";
 type Kind = "solve" | "papers" | "own";
 /** Who a search sends, by what it's doing. */
 const HUNT_JOBS: Record<"solve" | "sweep" | "deep", AnyRole[]> = { solve: ["scout", "guesser"], sweep: ["field", "reader", "rechecker"], deep: ["field", "reader", "rechecker"] };
-export type Start = { hunt: StartHunt } | { own: Launch };
+export type Start = { hunt: StartHunt & { projectos?: boolean } } | { own: Launch & { projectos?: boolean } };
 
 const ABOUT: Record<Kind, string> = {
   solve: "Agents look for unsolved problems that are worth your tokens, and check what people already tried.",
@@ -38,8 +38,10 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, money, onStart, onCancel }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void }) {
+export function HuntForm({ problem, money, onStart, onCancel, projectos }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean }) {
   const [kind, setKind] = useState<Kind>("solve");
+  // Shown only when `hos` is installed, set up, and the ProjectOS server answers.
+  const [report, setReport] = useState(false);
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [how, setHow] = useState<"sweep" | "deep">("sweep");
@@ -62,9 +64,10 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
         if (!ready) return;
         setBusy(true);
         const budget = millions * 1_000_000;
+        const toProjectos = report && projectos ? { projectos: true } : {};
         const start: Start = own
-          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }) } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }) } };
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos } }
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -146,6 +149,17 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
         {sharing ? <ShareSliders id="search-budget" shares={sharing} /> : <BudgetSlider id="search-budget" label={own ? "Budget" : "Budget for the search"} millions={millions} onChange={setMillions} />}
       </div>
       <Plans />
+      {projectos && (
+        <label className="check">
+          <input type="checkbox" checked={report} onChange={(event) => setReport(event.target.checked)} />
+          <span>
+            Report progress to ProjectOS
+            <span className="muted block text-[13px]">
+              Makes a box for this {own ? "problem" : "search"} with <code>hos add</code> and adds a <code>hos update</code> line to each agent's prompt. When a proof is solved, the box is marked done.
+            </span>
+          </span>
+        </label>
+      )}
       {problem && (
         <p className="blocked" role="alert">
           {problem}
@@ -165,11 +179,11 @@ export function HuntForm({ problem, money, onStart, onCancel }: { problem: strin
   );
 }
 
-export function HuntSheet({ problem, money, onStart, onClose }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void }) {
+export function HuntSheet({ problem, money, onStart, onClose, projectos }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
-      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} />
+      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} />
     </Sheet>
   );
 }

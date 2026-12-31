@@ -23,6 +23,13 @@ const ENDINGS = { solved: "solved", out_of_time: "ran out of time", hard_wall: "
 
 const KINDS = { full: "a full solution", partial: "a partial step towards a bigger problem", disproof: "a disproof: show that a published claim is false" };
 
+/** The paragraph that makes an agent report to ProjectOS with `hos`. Empty when there is no box. */
+export function projectosNote(box: string | null | undefined, command = "hos"): string {
+  const name = String(box ?? "").trim();
+  if (!name) return "";
+  return `\n\nProjectOS\nThis work reports to the ProjectOS box "${name}". After each major step, run this in a shell:\n  ${command || "hos"} update "${name}" --pct <0-100> "<what you did>" "<what is next>"\nKeep each line to 120 characters or fewer. ProjectOS shows the box moving on its map, and TokenSolve marks the box done when the work is finished.\n`;
+}
+
 const LAST_PIECE = `Look for last pieces: problems where nearly everything is already proved and one gap is left. For example, every case is done but one, a paper says its result "would follow if" something specific held, or only a limited number of cases remain. In "exact", say what is already proved, by whom, and the one thing missing. Check that the gap is really small, and not the hard part that everyone left behind.`;
 const IMPACT = `Look for results working mathematicians would care about: questions that several papers ask, or that other results depend on. Worse odds are fine, but give each one a concrete reason it might give way now, such as a newer method nobody has tried on it. Leave out small leftover cases, and famous problems that have beaten everyone.`;
 const LESSER_KNOWN = "Prefer lesser known problems with few serious tries over famous ones that beat everyone.";
@@ -44,7 +51,8 @@ function fill(folder: string, file: string, tag: string, values: Record<string, 
   return `${tag}\n${text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key])}`;
 }
 
-export function loadPrompts(folder: string): MakePrompt {
+/** `hosCommand` says how an agent should call `hos` here (`hos`, or `node "<script>"`). */
+export function loadPrompts(folder: string, hosCommand?: () => string): MakePrompt {
   return (role, dive, info) => {
     const file = role === "referee" ? (dive.phase === "checking_statement" ? "referee-statement" : "referee-proof") : role;
     // With shared plans the token figure is only a guess, so it never reads as used up.
@@ -69,13 +77,13 @@ export function loadPrompts(folder: string): MakePrompt {
       source: dive.source || "The user typed it in.",
       check: `To check your Lean, run this in a shell:\n${info.checkCommand}\nLean isn't installed here, so it runs on another computer. It takes about 5 minutes and the free time is limited, so check several things at once.`,
     };
-    return fill(folder, file, info.tag, values);
+    return fill(folder, file, info.tag, values) + projectosNote(dive.projectosBox, hosCommand?.());
   };
 }
 
 export type MakeHuntPrompt = (hunt: Hunt, job: Job, info: Pick<PromptInfo, "dir" | "tag" | "history">) => string;
 
-export function loadHuntPrompts(folder: string): MakeHuntPrompt {
+export function loadHuntPrompts(folder: string, hosCommand?: () => string): MakeHuntPrompt {
   return (hunt, job, info) => {
     const file = job.role === "scout" && hunt.kind === "deep" ? "scout-papers" : job.role;
     const problems = hunt.problems.filter((p) => job.about.includes(p.id));
@@ -93,7 +101,7 @@ export function loadHuntPrompts(folder: string): MakeHuntPrompt {
       have: have.length ? `\nAlready found, so leave these out:\n${have.map((h) => `- ${h}`).join("\n")}\n` : "",
       problems: problems.map((p) => `### ${p.id}: ${p.name} (${KINDS[p.kind]})\n${p.ask}\n\n${p.exact}\n\nFailed tries known: ${p.tries}. Source: ${p.source}`).join("\n\n"),
       papers: papers.map((p) => `- ${p.id}: ${p.title}\n  ${p.url}${p.finding ? `\n  Suspected mistake: ${p.finding}\n  ${p.exact}` : ""}`).join("\n"),
-    });
+    }) + projectosNote(hunt.projectosBox, hosCommand?.());
   };
 }
 

@@ -19,7 +19,7 @@ export interface HunterParts {
   choose: Choose;
   /** For searches on shared plans: why the next agent can't be paid for. */
   broke?: (hunt: Hunt, pick: Pick, role: Job["role"]) => string | null;
-  launch: (input: Launch, origin: DiveOrigin) => string;
+  launch: (input: Launch, origin: DiveOrigin, projectosBox?: string | null) => string;
   now: () => number;
   onChange: () => void;
 }
@@ -100,7 +100,7 @@ export function createHunter(parts: HunterParts) {
   function promote(id: string): void {
     for (const paper of toPromote(library.hunt(id)!, divesOf(id))) dive(id, paper.id, PROMOTED, true);
   }
-  function dive(id: string, item: string, budget: number, auto = false, shares?: Launch["shares"]): string {
+  function dive(id: string, item: string, budget: number, auto = false, shares?: Launch["shares"], projectosBox?: string | null): string {
     const hunt = library.hunt(id);
     const found = hunt?.problems.find((p) => p.id === item) ?? hunt?.papers.find((p) => p.id === item && p.state === "suspect");
     if (!found) throw new Error("That one isn't on the board any more.");
@@ -108,7 +108,7 @@ export function createHunter(parts: HunterParts) {
     const { source, ...input } = askOf(found);
     // A dig into a paper takes a quarter as much as the search was given.
     const dig = "verdict" in found || "url" in found ? hunt!.shares?.map((s) => ({ ...s, percent: s.percent / 4 })) : undefined;
-    return parts.launch({ ...input, budget, shares: shares ?? dig }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] });
+    return parts.launch({ ...input, budget, shares: shares ?? dig }, { huntId: id, from: item, auto, source, guesses: "guesses" in found ? found.guesses : [] }, projectosBox ?? null);
   }
   function press(id: string, make: (hunt: Hunt) => Hunt): void {
     change(id, make);

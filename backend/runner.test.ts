@@ -9,7 +9,7 @@ import { loadPrompts, readAnswer } from "./prompts.ts";
 import { createRunner, type RunnerParts } from "./runner.ts";
 import { createShifts } from "./shifts.ts";
 import { fakeLean, fakeWorld, gap, type Script } from "./testing.ts";
-import { newDive, reportSchema } from "./types.ts";
+import { newDive, reportSchema, type Dive } from "./types.ts";
 
 const M = 1_000_000;
 let home: string;
@@ -19,7 +19,7 @@ const prompt = loadPrompts(join(import.meta.dirname, "../prompts"));
 const input = { name: "Odd sums", ask: "Prove the first n odd numbers add up to n squared.", kind: "full" as const, budget: 8 * M };
 
 /** `open()` again is the app being closed and reopened: only the disk and T3 carry over. */
-function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["broke"]) {
+function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["broke"], projectosEnd?: (dive: Dive) => void) {
   const dives = join(home, "dives");
   const fake = fakeWorld(dives, () => script);
   const sleeps: number[] = [];
@@ -45,6 +45,7 @@ function setup(script: Script, lean: Lean = fakeLean(), broke?: RunnerParts["bro
       sleep,
       now: () => 1_700_000_000_000 + sleeps.length,
       onChange: () => {},
+      projectosEnd,
     });
     return { library, runner, get: (id: string) => library.get(id)! };
   };
@@ -282,4 +283,26 @@ test("a shared budget pauses the dive when it can't pay, and adding to it carrie
   app.runner.addShare(id, 10);
   await app.runner.settled(id);
   expect(app.get(id)).toMatchObject({ end: "solved", shares: [{ percent: 20 }], budget: 200_000 });
+});
+
+test("a dive with a ProjectOS box tells every agent how to report, and says when it ends", async () => {
+  const ended: Dive[] = [];
+  const s = setup({ lead: [{ pieces: ["Dive.one", "Dive.two"] }, { state: "done", pieces: ["Dive.one", "Dive.two"] }] }, fakeLean([gap(1), (p) => ({ ...gap(2)(p), main: { ok: true } })]), undefined, (dive) => ended.push(dive));
+  const app = s.open();
+  const id = app.runner.launch(input, undefined, "odd-sums");
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ end: "solved", projectosBox: "odd-sums" });
+  expect(s.world.begun.length).toBeGreaterThan(0);
+  for (const begun of s.world.begun) expect(begun.prompt).toContain('hos update "odd-sums" --pct <0-100>');
+  expect(ended.map((d) => [d.id, d.end, d.projectosBox])).toEqual([[id, "solved", "odd-sums"]]);
+});
+
+test("without a ProjectOS box the prompts say nothing about hos", async () => {
+  const s = setup({ lead: [{ pieces: ["Dive.one", "Dive.two"] }, { state: "done", pieces: ["Dive.one", "Dive.two"] }] }, fakeLean([gap(1), (p) => ({ ...gap(2)(p), main: { ok: true } })]));
+  const app = s.open();
+  const id = app.runner.launch(input);
+  await app.runner.settled(id);
+  expect(app.get(id)).toMatchObject({ end: "solved", projectosBox: null });
+  expect(s.world.begun.length).toBeGreaterThan(0);
+  for (const begun of s.world.begun) expect(begun.prompt).not.toContain("hos update");
 });

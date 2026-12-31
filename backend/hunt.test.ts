@@ -314,3 +314,25 @@ describe("credit", () => {
     await expect(a.credit.publish(a.id)).rejects.toThrow("is private");
   });
 });
+
+describe("ProjectOS reporting", () => {
+  test("a search and a problem launched from it carry their ProjectOS box in every prompt", async () => {
+    const seen: { role: string; prompt: string }[] = [];
+    const s = setup((role, prompt) => {
+      seen.push({ role, prompt });
+      return role === "scout" ? { problems: [card("Grid")] } : guess(prompt);
+    });
+    const app = s.open();
+    const id = app.hunter.start({ ...solve, projectosBox: "graph-theory" });
+    await app.hunter.settled(id);
+    expect(app.hunt(id).projectosBox).toBe("graph-theory");
+    expect(seen.length).toBeGreaterThan(0);
+    for (const { prompt } of seen) expect(prompt).toContain('hos update "graph-theory"');
+    const diveId = app.hunter.dive(id, "p1", 8 * M, false, undefined, "grid-box");
+    await app.runner.settled(diveId);
+    expect(app.library.get(diveId)!.projectosBox).toBe("grid-box");
+    const divePrompts = s.world.begun.filter((b) => b.role === "translator" || b.role === "lead" || b.role === "referee").map((b) => b.prompt);
+    expect(divePrompts.length).toBeGreaterThan(0);
+    for (const prompt of divePrompts) expect(prompt).toContain('hos update "grid-box"');
+  });
+});

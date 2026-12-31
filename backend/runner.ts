@@ -28,6 +28,8 @@ export interface RunnerParts {
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   onChange: () => void;
+  /** Called once when a dive ends, so a ProjectOS box can be marked done. */
+  projectosEnd?: (dive: Dive) => void;
 }
 
 const RECOUNT_MS = 10 * 60_000;
@@ -48,6 +50,8 @@ export function createRunner(parts: RunnerParts) {
     if (after.end && !after.endedAt) after = { ...after, endedAt: parts.now() };
     library.save(after);
     parts.onChange();
+    // One call when the dive ends this way for the first time.
+    if (!before.end && after.end && after.projectosBox) parts.projectosEnd?.(after);
     return after;
   }
   const apply = (id: string, event: Event) => change(id, (dive) => ({ ...next(dive, event), run: null }));
@@ -197,10 +201,10 @@ export function createRunner(parts: RunnerParts) {
   }
 
   return {
-    launch(input: Launch, origin?: DiveOrigin): string {
+    launch(input: Launch, origin?: DiveOrigin, projectosBox?: string | null): string {
       const checked = launchSchema.parse(input);
       const id = `${parts.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      library.save(newDive(id, checked, parts.now(), origin));
+      library.save({ ...newDive(id, checked, parts.now(), origin), projectosBox: projectosBox ?? null });
       parts.onChange();
       drive(id);
       return id;

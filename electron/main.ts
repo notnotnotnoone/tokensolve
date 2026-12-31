@@ -7,6 +7,7 @@ import { z } from "zod";
 import { command } from "../backend/command.ts";
 import { createCredit } from "../backend/credit.ts";
 import { demo } from "../backend/demo.ts";
+import { startSchema } from "../backend/hunt.ts";
 import { createHunter } from "../backend/hunter.ts";
 import { createLean, type Lean } from "../backend/lean.ts";
 import { openLibrary } from "../backend/library.ts";
@@ -17,6 +18,7 @@ import type { Pick } from "../model-kit/core/models.ts";
 import type { Share } from "../model-kit/core/wallet.ts";
 import { createModelKit } from "../model-kit/core/host.ts";
 import type { Meters } from "../model-kit/core/plans.ts";
+import { createProjectos } from "../backend/projectos.ts";
 import { loadHuntPrompts, loadPrompts } from "../backend/prompts.ts";
 import { createRunner } from "../backend/runner.ts";
 import { findCloud, loadSettings, saveSettings, settingsSchema, T3_COMMAND } from "../backend/setup.ts";
@@ -52,6 +54,9 @@ async function start(): Promise<void> {
   let settings = loadSettings(home);
   let win: BrowserWindow | null = null;
   let problem: string | null = null;
+  // ProjectOS is reached only through its `hos` command. The demo never touches it.
+  const projectos = createProjectos();
+  let projectosReady = false;
   // The demo shows made-up meters and leaves your files alone.
   const pretend: Meters = {
     claude: { windows: [{ id: "five_hour", kind: "session", usedPercent: 20 }] },
@@ -75,8 +80,16 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
+  const refreshProjectos = () => {
+    if (fake) return;
+    void projectos.available().then((ok) => {
+      if (ok === projectosReady) return;
+      projectosReady = ok;
+      onChange();
+    }, () => {});
+  };
 
   const gh = command("gh");
   let connect = async (): Promise<void> => {};
@@ -115,7 +128,9 @@ async function start(): Promise<void> {
   }
   const world = fake ? demo(divesDir) : real();
   const prompts = join(app.getAppPath(), "prompts");
-  const prompt = loadPrompts(prompts);
+  // Read each time the app starts or edits: says how an agent calls `hos` on this computer.
+  const hosCommand = () => projectos.command();
+  const prompt = loadPrompts(prompts, hosCommand);
   const shifts = createShifts(world.t3, divesDir, world.sleep);
   // Read each time, so a new choice applies from the next shift.
   const pick: Choose = (role, situation) => choose(settings, role, situation, market);
@@ -127,8 +142,20 @@ async function start(): Promise<void> {
     checkCommand: world.checkCommand,
     sleep: world.sleep,
     broke: (dive, hired, role) => cantPay(dive.shares!, dive.cost?.usd ?? {}, hired, role),
+    // The dive is over: `hos done` turns the box green when a proof won, otherwise the box says how it ended.
+    projectosEnd: (dive) => {
+      const box = dive.projectosBox;
+      if (!box) return;
+      if (dive.end === "solved") {
+        void projectos.done(box).catch(() => {});
+        return;
+      }
+      const word = dive.end === "out_of_time" ? "ran out of time" : dive.end === "hard_wall" ? "hit a hard wall" : dive.end === "beaten" ? "already solved by someone else" : dive.end === "misread" ? "misread" : String(dive.end);
+      const next = dive.summary || dive.why || "";
+      void projectos.update(box, next ? [`Ended: ${word}`, next] : [`Ended: ${word}`]).catch(() => {});
+    },
   });
-  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts), launch: runner.launch, broke: (hunt, hired, role) => cantPay(hunt.shares!, hunt.cost?.usd ?? {}, hired, role) });
+  const hunter = createHunter({ ...shared, prompt: loadHuntPrompts(prompts, hosCommand), launch: runner.launch, broke: (hunt, hired, role) => cantPay(hunt.shares!, hunt.cost?.usd ?? {}, hired, role) });
   const credit = createCredit({ ...shared, prompt, gh: world.gh, name: () => settings.name });
 
   const known = (url: string) =>
@@ -136,9 +163,15 @@ async function start(): Promise<void> {
     library.dives().some((d) => [d.source, d.credit?.url, d.credit?.published].includes(url)) ||
     library.hunts().some((h) => h.problems.some((p) => p.source === url) || h.papers.some((p) => p.url === url));
 
-  const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<void> } = {
+  const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<string | void> } = {
     state: () => {},
-    startHunt: (args) => hunter.start(args as Commands["startHunt"]),
+    startHunt: async (args) => {
+      const { projectos: report, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const input = startSchema.parse(rest);
+      // One click on "Report progress to ProjectOS" makes the box first, so every prompt can name it.
+      const box = report ? await projectos.addBox(input.ask.trim() || (input.kind === "solve" ? "Problem search" : "Paper search")) : null;
+      return hunter.start({ ...input, projectosBox: box });
+    },
     moreHunt: (args) => hunter.more(one.parse(args).id),
     stopHunt: (args) => hunter.stop(one.parse(args).id),
     fundHunt: (args) => {
@@ -146,12 +179,34 @@ async function start(): Promise<void> {
       hunter.fund(id, tokens);
     },
     retryHunt: (args) => hunter.retry(one.parse(args).id),
-    closeHunt: (args) => hunter.close(one.parse(args).id),
-    launchCards: (args) => {
-      const { id, items, tokens, shares } = cards.parse(args);
-      return items.map((item) => hunter.dive(id, item, tokens, false, shares))[0];
+    closeHunt: (args) => {
+      const { id } = one.parse(args);
+      hunter.close(id);
+      const box = library.hunt(id)?.projectosBox;
+      if (box) void projectos.done(box).catch(() => {});
     },
-    launch: (args) => runner.launch(launchSchema.parse(args)),
+    launchCards: async (args) => {
+      const { id, items, tokens, shares } = cards.parse(args);
+      const hunt = library.hunt(id);
+      let boxes: (string | null)[] = items.map(() => null);
+      // A search that reports to ProjectOS gives each problem launched from it its own box.
+      if (hunt?.projectosBox) {
+        boxes = await Promise.all(
+          items.map((item) => {
+            const found = hunt.problems.find((p) => p.id === item) ?? hunt.papers.find((p) => p.id === item);
+            const title = found?.name || (found && "title" in found ? found.title : item);
+            return projectos.addBox(title);
+          }),
+        );
+      }
+      return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i]))[0];
+    },
+    launch: async (args) => {
+      const { projectos: report, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const input = launchSchema.parse(rest);
+      const box = report ? await projectos.addBox(input.name) : null;
+      return runner.launch(input, undefined, box);
+    },
     stop: (args) => runner.stop(one.parse(args).id),
     fund: (args) => {
       const { id, tokens } = funding.parse(args);
@@ -211,6 +266,9 @@ async function start(): Promise<void> {
     win?.focus();
   });
   await win.loadFile(join(app.getAppPath(), "dist", "index.html"));
+  // ProjectOS may be started after TokenSolve; re-check now and then so the option appears when it is.
+  refreshProjectos();
+  if (!fake) setInterval(refreshProjectos, 20_000);
   // Reading the logs takes a while, so nothing waits for it. The demo leaves your files alone.
   if (!fake) (void kit.refresh(onChange), setInterval(() => void kit.refresh(onChange), 30 * 60_000));
   // Agents are told which repo to check with, so find it before they carry on.
