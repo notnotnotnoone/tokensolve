@@ -1,7 +1,7 @@
 {
   "name": "tokensolve",
   "productName": "TokenSolve",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Points AI agents at unsolved math and brings back proofs a computer has checked.",
   "author": "Daniel",
