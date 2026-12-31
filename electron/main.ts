@@ -61,6 +61,8 @@ async function start(): Promise<void> {
   let projectosReady = false;
   // coma only gets asked to keep awake when the owner ticks that option on a start.
   const coma = createComa();
+  let comaStatus: AppState["power"] = null;
+  let comaShown = "none";
   // LynxPace is a read-only feed: its ETA for each running dive, and whether it can be started from here.
   const lynx = createLynxpace();
   let lynxInfo: AppState["lynx"] = { running: false, canStart: false, etas: {}, allDoneByIso: null };
@@ -88,8 +90,18 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, power: comaStatus, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
+  // `coma check` is cheap and local. Only send a new state to the window when something changed.
+  const refreshComa = async () => {
+    if (fake) return;
+    const next = await coma.status();
+    const text = JSON.stringify(next);
+    if (text === comaShown) return;
+    comaShown = text;
+    comaStatus = next ? { mode: next.mode, battery: next.battery, why: next.why } : null;
+    onChange();
+  };
   // Polls LynxPace's local feed. Only sends a new state to the window when the numbers change.
   const refreshLynx = async () => {
     if (fake) return;
@@ -304,9 +316,11 @@ async function start(): Promise<void> {
   // ProjectOS may be started after TokenSolve; re-check now and then so the option appears when it is.
   refreshProjectos();
   if (!fake) setInterval(refreshProjectos, 20_000);
-  // LynxPace's ETAs change fast; poll them while the window exists.
+  // LynxPace's ETAs change fast; poll them while the window exists. coma's battery changes slowly.
   void refreshLynx();
   if (!fake) setInterval(() => void refreshLynx(), 1_500);
+  void refreshComa();
+  if (!fake) setInterval(() => void refreshComa(), 20_000);
   // Reading the logs takes a while, so nothing waits for it. The demo leaves your files alone.
   if (!fake) (void kit.refresh(onChange), setInterval(() => void kit.refresh(onChange), 30 * 60_000));
   // Agents are told which repo to check with, so find it before they carry on.

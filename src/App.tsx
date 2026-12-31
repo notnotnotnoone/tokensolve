@@ -205,7 +205,7 @@ export default function App() {
         <main className="scroll">
           <div className="board hunt-board">
             {left}
-            <LiveTile limits={state.limits} running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} etas={state.lynx.etas} allDoneByIso={state.lynx.allDoneByIso} />
+            <LiveTile limits={state.limits} running={running} focus={focus} onFocus={setFocus} onStop={(id) => void call("stop", { id })} onPick={pick} etas={state.lynx.etas} allDoneByIso={state.lynx.allDoneByIso} power={state.power} />
             <NeedsTile
               needs={needs}
               onFund={(need, tokens) => void ("dive" in need ? call("fund", { id: need.dive.id, tokens }) : call("fundHunt", { id: need.hunt.id, tokens }))}

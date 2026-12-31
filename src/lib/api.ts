@@ -23,6 +23,8 @@ export interface AppState {
   projectos: { available: boolean };
   /** True when the `coma` command is on PATH and can keep the laptop awake for a start. */
   coma: { available: boolean };
+  /** What `coma check` reported last: mode, battery percent and why. Null when coma is not installed or did not answer. */
+  power: { mode: string; battery: number; why: string } | null;
   /** LynxPace's live ETA feed, read-only. */
   lynx: {
     /** True when LynxPace answered the last check. */

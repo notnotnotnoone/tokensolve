@@ -94,9 +94,20 @@ interface LiveProps {
   /** LynxPace's ETA per dive id; empty when LynxPace is not running. */
   etas?: Record<string, DiveEta>;
   allDoneByIso?: string | null;
+  /** What `coma check` reported last; null when coma is not installed. */
+  power?: { mode: string; battery: number; why: string } | null;
 }
 
-export function LiveTile({ limits, running, focus, onFocus, onStop, onPick, etas = {}, allDoneByIso = null }: LiveProps) {
+/** "Battery 60% · coma Auto is on", from coma's own check report. */
+function powerLine(power: { battery: number; why: string }): string {
+  const parts = [`Battery ${Math.round(power.battery)}%`];
+  if (/auto is on/i.test(power.why)) parts.push("coma Auto is on");
+  else if (power.why) parts.push(power.why);
+  if (power.battery <= 15) parts.push("low, plug in");
+  return parts.join(" · ");
+}
+
+export function LiveTile({ limits, running, focus, onFocus, onStop, onPick, etas = {}, allDoneByIso = null, power = null }: LiveProps) {
   const dive = running.find((d) => d.id === focus) ?? running[0];
   if (!dive) {
     return (
@@ -130,6 +141,11 @@ export function LiveTile({ limits, running, focus, onFocus, onStop, onPick, etas
         </p>
       )}
       {doneBy && Object.keys(etas).length > 0 && <p className="eta-all">All running dives done by about {doneBy}</p>}
+      {power && (
+        <p className="eta-all" title="From coma check, on this computer">
+          {powerLine(power)}
+        </p>
+      )}
       {running.length === 2 && (
         <div className="who" role="group" aria-label="Which problem to show">
           {running.map((d) => (

@@ -28,11 +28,21 @@ export function findComa(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.
   return null;
 }
 
+/** What `coma check` prints: the same facts coma's own HUD shows. */
+export interface ComaStatus {
+  mode: string;
+  battery: number;
+  frozen: number;
+  why: string;
+}
+
 export interface ComaWakeOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   /** For tests: records the launch instead of starting a window. */
   launch?: (file: string, args: string[]) => void;
+  /** For tests: replaces running `coma check`. */
+  run?: (args: string[], timeoutMs: number) => Promise<{ code: number; out: string; err: string }>;
 }
 
 export interface Coma {
@@ -40,6 +50,47 @@ export interface Coma {
   available(): boolean;
   /** Turns coma Auto on and keeps coma open. False when coma isn't installed. */
   wake(): boolean;
+  /** Runs `coma check` and reads its JSON report; null when coma is missing or doesn't answer. */
+  status(): Promise<ComaStatus | null>;
+}
+
+export function parseComaCheck(raw: unknown): ComaStatus | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const battery = Number(o.battery);
+  if (!Number.isFinite(battery)) return null;
+  return {
+    mode: typeof o.mode === "string" ? o.mode : "",
+    battery,
+    frozen: Number(o.frozen) || 0,
+    why: typeof o.why === "string" ? o.why : "",
+  };
+}
+
+function runComa(program: string, args: string[], timeoutMs: number, env: NodeJS.ProcessEnv): Promise<{ code: number; out: string; err: string }> {
+  return new Promise((resolve) => {
+    const batch = /\.(cmd|bat)$/i.test(program);
+    const child = batch
+      ? spawn("cmd.exe", ["/d", "/s", "/c", `"${[program, ...args].map((a) => `"${a}"`).join(" ")}"`], { env, windowsVerbatimArguments: true, windowsHide: true })
+      : spawn(program, args, { env, windowsHide: true });
+    let out = "";
+    let err = "";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+    child.stdout?.setEncoding("utf8").on("data", (d) => (out += d));
+    child.stderr?.setEncoding("utf8").on("data", (d) => (err += d));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ code: -1, out, err: error.message });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: timedOut ? -1 : (code ?? -1), out, err });
+    });
+  });
 }
 
 function launchWindow(file: string, args: string[], windowsHide: boolean): void {
@@ -54,6 +105,17 @@ export function createComa(options: ComaWakeOptions = {}): Coma {
   return {
     available() {
       return Boolean(findComa(env, platform));
+    },
+    async status() {
+      const program = findComa(env, platform);
+      if (!program) return null;
+      const res = options.run ? await options.run(["check"], 4_000) : await runComa(program, ["check"], 4_000, env);
+      if (res.code !== 0) return null;
+      try {
+        return parseComaCheck(JSON.parse(res.out));
+      } catch {
+        return null;
+      }
     },
     wake() {
       if (!findComa(env, platform)) return false;
