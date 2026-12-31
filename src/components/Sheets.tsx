@@ -30,7 +30,7 @@ import { Options, Sheet } from "./ui";
 type Kind = "solve" | "papers" | "own";
 /** Who a search sends, by what it's doing. */
 const HUNT_JOBS: Record<"solve" | "sweep" | "deep", AnyRole[]> = { solve: ["scout", "guesser"], sweep: ["field", "reader", "rechecker"], deep: ["field", "reader", "rechecker"] };
-export type Start = { hunt: StartHunt & { projectos?: boolean } } | { own: Launch & { projectos?: boolean } };
+export type Start = { hunt: StartHunt & { projectos?: boolean; coma?: boolean } } | { own: Launch & { projectos?: boolean; coma?: boolean } };
 
 const ABOUT: Record<Kind, string> = {
   solve: "Agents look for unsolved problems that are worth your tokens, and check what people already tried.",
@@ -38,10 +38,12 @@ const ABOUT: Record<Kind, string> = {
   own: "Already have a problem? It goes straight to the agents.",
 };
 
-export function HuntForm({ problem, money, onStart, onCancel, projectos }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean }) {
+export function HuntForm({ problem, money, onStart, onCancel, projectos, coma }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onCancel?: () => void; projectos?: boolean; coma?: boolean }) {
   const [kind, setKind] = useState<Kind>("solve");
   // Shown only when `hos` is installed, set up, and the ProjectOS server answers.
   const [report, setReport] = useState(false);
+  // Shown only when the `coma` command is on PATH.
+  const [keepAwake, setKeepAwake] = useState(false);
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [how, setHow] = useState<"sweep" | "deep">("sweep");
@@ -65,9 +67,10 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos }: { pro
         setBusy(true);
         const budget = millions * 1_000_000;
         const toProjectos = report && projectos ? { projectos: true } : {};
+        const withComa = keepAwake && coma ? { coma: true } : {};
         const start: Start = own
-          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos } }
-          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos } };
+          ? { own: { name: name.trim(), ask: text.trim(), kind: part, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa } }
+          : { hunt: { ask: text, kind: kind === "solve" ? "solve" : how, aim: kind === "solve" ? aim : undefined, size, promote: sweep ? promote * 1_000_000 : 0, budget, ...(sharing && { budget: sharing.split(1).tokens, shares: sharing.split(1).shares }), ...toProjectos, ...withComa } };
         void onStart(start).then((ok) => !ok && setBusy(false));
       }}
     >
@@ -160,6 +163,15 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos }: { pro
           </span>
         </label>
       )}
+      {coma && (
+        <label className="check">
+          <input type="checkbox" checked={keepAwake} onChange={(event) => setKeepAwake(event.target.checked)} />
+          <span>
+            Keep awake with coma
+            <span className="muted block text-[13px]">Turns coma Auto on and opens coma, so a closed lid on battery keeps the dive going.</span>
+          </span>
+        </label>
+      )}
       {problem && (
         <p className="blocked" role="alert">
           {problem}
@@ -179,11 +191,11 @@ export function HuntForm({ problem, money, onStart, onCancel, projectos }: { pro
   );
 }
 
-export function HuntSheet({ problem, money, onStart, onClose, projectos }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean }) {
+export function HuntSheet({ problem, money, onStart, onClose, projectos, coma }: { problem: string | null; money: Money; onStart: (start: Start) => Promise<boolean>; onClose: () => void; projectos?: boolean; coma?: boolean }) {
   return (
     <Sheet title="New hunt" small onClose={onClose}>
       <h2>New hunt</h2>
-      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} />
+      <HuntForm problem={problem} money={money} onStart={onStart} onCancel={onClose} projectos={projectos} coma={coma} />
     </Sheet>
   );
 }

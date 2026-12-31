@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { z } from "zod";
+import { createComa } from "../backend/coma.ts";
 import { command } from "../backend/command.ts";
 import { createCredit } from "../backend/credit.ts";
 import { demo } from "../backend/demo.ts";
@@ -58,6 +59,8 @@ async function start(): Promise<void> {
   // ProjectOS is reached only through its `hos` command. The demo never touches it.
   const projectos = createProjectos();
   let projectosReady = false;
+  // coma only gets asked to keep awake when the owner ticks that option on a start.
+  const coma = createComa();
   // LynxPace is a read-only feed: its ETA for each running dive, and whether it can be started from here.
   const lynx = createLynxpace();
   let lynxInfo: AppState["lynx"] = { running: false, canStart: false, etas: {}, allDoneByIso: null };
@@ -85,7 +88,7 @@ async function start(): Promise<void> {
     const reasons = shares.map((s) => kit.broke(shares, spent, s.tool, hired.model, keep(role)));
     return reasons.every((r) => r?.startsWith("Your ") || r?.startsWith("The rest")) ? reasons[0] : hired.blocked;
   }
-  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
+  const state = (): AppState => ({ hunts: library.hunts(), dives: library.dives(), settings: { name: settings.name, mode: settings.mode, models: settings.models }, problem, demo: fake, projectos: { available: !fake && projectosReady }, coma: { available: !fake && coma.available() }, lynx: lynxInfo, ...kit.state(), outlook: outlook(settings, market) });
   const onChange = () => win && !win.isDestroyed() && win.webContents.send("tokensolve:state", state());
   // Polls LynxPace's local feed. Only sends a new state to the window when the numbers change.
   const refreshLynx = async () => {
@@ -188,10 +191,11 @@ async function start(): Promise<void> {
   const commands: { [K in keyof Commands]: (args: unknown) => string | void | Promise<string | void> } = {
     state: () => {},
     startHunt: async (args) => {
-      const { projectos: report, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = startSchema.parse(rest);
       // One click on "Report progress to ProjectOS" makes the box first, so every prompt can name it.
       const box = report ? await projectos.addBox(input.ask.trim() || (input.kind === "solve" ? "Problem search" : "Paper search")) : null;
+      if (awake && !fake) coma.wake();
       return hunter.start({ ...input, projectosBox: box });
     },
     moreHunt: (args) => hunter.more(one.parse(args).id),
@@ -224,9 +228,10 @@ async function start(): Promise<void> {
       return items.map((item, i) => hunter.dive(id, item, tokens, false, shares, boxes[i]))[0];
     },
     launch: async (args) => {
-      const { projectos: report, ...rest } = (args ?? {}) as Record<string, unknown>;
+      const { projectos: report, coma: awake, ...rest } = (args ?? {}) as Record<string, unknown>;
       const input = launchSchema.parse(rest);
       const box = report ? await projectos.addBox(input.name) : null;
+      if (awake && !fake) coma.wake();
       return runner.launch(input, undefined, box);
     },
     stop: (args) => runner.stop(one.parse(args).id),

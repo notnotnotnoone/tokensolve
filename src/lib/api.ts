@@ -21,6 +21,8 @@ export interface AppState {
   demo: boolean;
   /** Whether `hos` is installed, set up, and the ProjectOS server answers. */
   projectos: { available: boolean };
+  /** True when the `coma` command is on PATH and can keep the laptop awake for a start. */
+  coma: { available: boolean };
   /** LynxPace's live ETA feed, read-only. */
   lynx: {
     /** True when LynxPace answered the last check. */
@@ -33,9 +35,9 @@ export interface AppState {
     allDoneByIso: string | null;
   };
 }
-/** A start the user asked to report to ProjectOS: the app makes the box with `hos add` first. */
-export type StartHuntInput = StartHunt & { projectos?: boolean };
-export type LaunchInput = Launch & { projectos?: boolean };
+/** A start with side options: `projectos` makes a box with `hos add` first; `coma` asks coma to keep the laptop awake. */
+export type StartHuntInput = StartHunt & { projectos?: boolean; coma?: boolean };
+export type LaunchInput = Launch & { projectos?: boolean; coma?: boolean };
 type One = { id: string };
 export type Commands = {
   state: undefined;
